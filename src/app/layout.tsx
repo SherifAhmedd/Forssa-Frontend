@@ -4,9 +4,8 @@ import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { Poppins } from "next/font/google";
 
-// TODO: Create these components
-// import { Navbar } from "@/components/layout/Navbar";
-// import { Footer } from "@/components/layout/Footer";
+import { Navbar } from "@/components/layout/Navbar";
+import { Footer } from "@/components/layout/Footer";
 
 const poppins = Poppins({
   subsets: ["latin"],
@@ -16,12 +15,12 @@ const poppins = Poppins({
 
 export const metadata: Metadata = {
   title: "Forssa",
-  description: "Forssa - Modern web application",
-  keywords: ["Forssa", "Web App"],
+  description: "Free education for everyone.",
+  keywords: ["Forssa", "Education", "Courses"],
   authors: [{ name: "Forssa Team" }],
   openGraph: {
     title: "Forssa",
-    description: "Forssa - Modern web application",
+    description: "Free education for everyone.",
     siteName: "Forssa",
     locale: "en_US",
     type: "website",
@@ -29,7 +28,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Forssa",
-    description: "Forssa - Modern web application",
+    description: "Free education for everyone.",
   },
   robots: {
     index: true,
@@ -42,12 +41,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <link rel="manifest" href="/manifest.json" />
-        <meta name="theme-color" content="#2F80ED" />
+        <meta name="theme-color" content="#10B981" />
       </head>
       <body className={`${poppins.className} flex min-h-screen flex-col`} suppressHydrationWarning>
-        {/* <Navbar /> */}
+        <Navbar />
         <main className="flex-1">{children}</main>
-        {/* <Footer /> */}
+        <Footer />
       </body>
     </html>
   );
