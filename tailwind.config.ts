@@ -22,13 +22,23 @@ export default {
         sans: ["Poppins", "Inter", "sans-serif"],
       },
       colors: {
-        nupal: {
-          50: '#F0F9FF',
-          100: '#E6F4FF',
-          300: '#7FC7FF',
-          400: '#4EC1FF',
-          500: '#2F80ED',
-          600: '#1F5FB6',
+
+        primary: {
+          DEFAULT: '#10B981', // Emerald
+          hover: '#059669', // Darker Emerald for hover
+        },
+        secondary: {
+          DEFAULT: '#0F172A', // Navy
+          lighter: '#1E293B', // Lighter Navy
+        },
+        accent: {
+          DEFAULT: '#ECFDF5', // Light Emerald
+        },
+        sky: {
+          DEFAULT: '#38BDF8', // Sky Blue
+        },
+        sand: {
+          DEFAULT: '#FDE68A', // Sand
         }
       },
       borderRadius: {
