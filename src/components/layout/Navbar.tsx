@@ -87,11 +87,10 @@ export function Navbar() {
                                     key={link.id}
                                     href={link.href}
                                     onClick={(e) => handleNavClick(e, link.href)}
-                                    className={`rounded-md px-3 py-2 text-base font-medium transition-all ${
-                                        isActive(link.id)
-                                            ? 'bg-accent text-primary'
-                                            : 'text-gray-500 hover:text-gray-900'
-                                    }`}
+                                    className={`rounded-md px-3 py-2 text-base font-medium transition-all ${isActive(link.id)
+                                        ? 'bg-accent text-primary'
+                                        : 'text-gray-500 hover:text-gray-900'
+                                        }`}
                                 >
                                     {link.label}
                                 </Link>
@@ -102,14 +101,14 @@ export function Navbar() {
                     {/* Auth Buttons */}
                     <div className="hidden md:block">
                         <div className="flex items-center space-x-4">
-                            <Link href="#" className="text-base font-medium text-gray-700 hover:text-gray-900">
+                            <Link href="/login" className="text-base font-medium text-gray-700 hover:text-gray-900">
                                 Log in
                             </Link>
                             <Link
-                                href="#"
+                                href="/signup"
                                 className="rounded-md bg-primary px-4 py-2 text-base font-medium text-white transition-colors hover:bg-primary-hover"
                             >
-                                Sign up 
+                                Sign up
                             </Link>
                         </div>
                     </div>
@@ -140,11 +139,10 @@ export function Navbar() {
                                 key={link.id}
                                 href={link.href}
                                 onClick={(e) => handleNavClick(e, link.href)}
-                                className={`block rounded-md px-3 py-2 text-base font-medium transition-all ${
-                                    isActive(link.id)
-                                        ? 'bg-accent text-primary'
-                                        : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
-                                }`}
+                                className={`block rounded-md px-3 py-2 text-base font-medium transition-all ${isActive(link.id)
+                                    ? 'bg-accent text-primary'
+                                    : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
+                                    }`}
                             >
                                 {link.label}
                             </Link>
@@ -153,16 +151,16 @@ export function Navbar() {
                     <div className="border-t border-gray-200 pb-3 pt-4">
                         <div className="space-y-1 px-2">
                             <Link
-                                href="#"
+                                href="/login"
                                 className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
                             >
                                 Log in
                             </Link>
                             <Link
-                                href="#"
+                                href="/signup"
                                 className="block rounded-md bg-primary px-3 py-2 text-base font-medium text-white hover:bg-primary-hover"
                             >
-                                Sign up 
+                                Sign up
                             </Link>
                         </div>
                     </div>

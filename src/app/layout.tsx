@@ -6,6 +6,7 @@ import { Poppins } from "next/font/google";
 
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { LayoutWrapper } from "@/components/layout/LayoutWrapper";
 
 const poppins = Poppins({
   subsets: ["latin"],
@@ -44,9 +45,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <meta name="theme-color" content="#10B981" />
       </head>
       <body className={`${poppins.className} flex min-h-screen flex-col`} suppressHydrationWarning>
-        <Navbar />
+        <LayoutWrapper>
+          <Navbar />
+        </LayoutWrapper>
         <main className="flex-1">{children}</main>
-        <Footer />
+        <LayoutWrapper>
+          <Footer />
+        </LayoutWrapper>
       </body>
     </html>
   );
