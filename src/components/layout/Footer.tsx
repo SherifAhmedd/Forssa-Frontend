@@ -97,8 +97,8 @@ export function Footer() {
                                     Careers
                                 </Link>
                             </li>
-                            <li>
-                                <Link href="#" className="hover:text-white">
+                            {/* <li> */}
+                                {/* <Link href="#" className="hover:text-white">
                                     Privacy Policy
                                 </Link>
                             </li>
@@ -106,7 +106,7 @@ export function Footer() {
                                 <Link href="#" className="hover:text-white">
                                     Terms of Service
                                 </Link>
-                            </li>
+                            </li> */}
                         </ul>
                     </div>
                 </div>
