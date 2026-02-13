@@ -94,7 +94,7 @@ export default function InstructorDashboard() {
                         <div className="rounded-3xl bg-white p-6 shadow-sm border border-slate-100">
                             <div className="mb-6 flex items-center justify-between">
                                 <h2 className="text-xl font-bold text-slate-900">Your Courses</h2>
-                                <Link href="#" className="text-sm font-semibold text-primary hover:text-primary-hover">
+                                <Link href="/instructor/courses" className="text-sm font-semibold text-primary hover:text-primary-hover">
                                     View All
                                 </Link>
                             </div>

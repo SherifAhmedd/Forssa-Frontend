@@ -1,9 +1,12 @@
+import { LuGlobe, LuSmartphone, LuDatabase, LuPalette, LuTrendingUp, LuBriefcase, LuCpu, LuLock } from 'react-icons/lu';
+
 export interface Course {
     id: number;
     title: string;
     author: string;
     category: string;
     level: string;
+    tag: string;
     image: string;
     description: string;
     modules: Module[];
@@ -28,6 +31,7 @@ export const courses: Course[] = [
         author: 'Sarah Ahmed',
         category: 'Web Development',
         level: 'Beginner',
+        tag: 'FREE',
         image: 'bg-gradient-to-br from-secondary to-sky',
         description: 'Learn full-stack web development from scratch. This comprehensive course covers HTML, CSS, JavaScript, React, Node.js, and more.',
         modules: [
@@ -55,6 +59,7 @@ export const courses: Course[] = [
         author: 'Omar Khaled',
         category: 'Data Science',
         level: 'Intermediate',
+        tag: 'FREE',
         image: 'bg-gradient-to-br from-primary to-sky',
         description: 'Master Python for data science and machine learning. Learn to use NumPy, Pandas, Matplotlib, Scikit-Learn, and more.',
         modules: [
@@ -74,6 +79,7 @@ export const courses: Course[] = [
         author: 'Layla Hassan',
         category: 'UI/UX Design',
         level: 'Beginner',
+        tag: 'FREE',
         image: 'bg-gradient-to-br from-pink-500 to-orange-400',
         description: 'Learn the principles of UI/UX design. Master color theory, typography, spacing, and create stunning user interfaces.',
         modules: []
@@ -84,6 +90,7 @@ export const courses: Course[] = [
         author: 'Marcus Johnson',
         category: 'Mobile Apps',
         level: 'Intermediate',
+        tag: 'FREE',
         image: 'bg-gradient-to-br from-blue-600 to-cyan-400',
         description: 'Build native mobile apps for iOS and Android using React Native. Learn navigation, state management, and device features.',
         modules: []
@@ -94,6 +101,7 @@ export const courses: Course[] = [
         author: 'Amina Al-Rashid',
         category: 'Digital Marketing',
         level: 'Beginner',
+        tag: 'FREE',
         image: 'bg-gradient-to-br from-yellow-500 to-amber-400',
         description: 'Master digital marketing strategies and SEO techniques to grow your business and reach a wider audience.',
         modules: []
@@ -104,8 +112,23 @@ export const courses: Course[] = [
         author: 'David Chen',
         category: 'Cybersecurity',
         level: 'Intermediate',
+        tag: 'FREE',
         image: 'bg-gradient-to-br from-red-600 to-red-400',
         description: 'Learn the fundamentals of cybersecurity. Understand common threats, vulnerabilities, and how to secure systems.',
         modules: []
     },
 ];
+
+export const categories = [
+    { id: 'all', label: 'All', icon: null },
+    { id: 'web-dev', label: 'Web Development', icon: LuGlobe },
+    { id: 'mobile-apps', label: 'Mobile Apps', icon: LuSmartphone },
+    { id: 'data-science', label: 'Data Science', icon: LuDatabase },
+    { id: 'ui-ux', label: 'UI/UX Design', icon: LuPalette },
+    { id: 'digital-marketing', label: 'Digital Marketing', icon: LuTrendingUp },
+    { id: 'business', label: 'Business', icon: LuBriefcase },
+    { id: 'ai-ml', label: 'AI & ML', icon: LuCpu },
+    { id: 'cybersecurity', label: 'Cybersecurity', icon: LuLock },
+];
+
+export const levels = ['All Levels', 'Beginner', 'Intermediate', 'Advanced'];

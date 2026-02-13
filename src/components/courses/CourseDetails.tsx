@@ -1,0 +1,194 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import {
+    LuStar, LuUsers, LuClock, LuCirclePlay,
+    LuCircleCheck, LuChevronDown, LuChevronUp,
+    LuDownload, LuLayoutGrid, LuGraduationCap, LuFileText, LuLock, LuPlay
+} from 'react-icons/lu';
+import { Course } from '@/data/courses';
+
+interface CourseDetailsProps {
+    course: Course;
+}
+
+export function CourseDetails({ course }: CourseDetailsProps) {
+    const [openSections, setOpenSections] = useState<number[]>([0]);
+
+    const toggleSection = (idx: number) => {
+        if (openSections.includes(idx)) {
+            setOpenSections(openSections.filter(i => i !== idx));
+        } else {
+            setOpenSections([...openSections, idx]);
+        }
+    };
+
+    return (
+        <div className="min-h-screen bg-slate-50 relative">
+            {/* Hero Section with Dynamic Background */}
+            <div className={`absolute top-0 left-0 right-0 h-[480px] ${course.image} z-0`}>
+                <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px]"></div>
+            </div>
+
+            <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10 pt-28 pb-20">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
+
+                    {/* Main Content (Left) */}
+                    <div className="lg:col-span-2 space-y-12">
+                        {/* Hero Text Section */}
+                        <div className="text-white">
+                            <span className="bg-emerald-500 text-white text-[10px] font-black px-2 py-1 rounded uppercase tracking-widest mb-4 inline-block">
+                                {course.category}
+                            </span>
+                            <h1 className="text-4xl sm:text-5xl font-bold mb-6">{course.title}</h1>
+                            <p className="text-white/90 text-lg mb-8 max-w-2xl">
+                                {course.description}
+                            </p>
+
+                            <div className="flex flex-wrap items-center gap-6 text-sm font-semibold text-white/80">
+                                <div className="flex items-center gap-1">
+                                    <LuStar className="text-yellow-400 fill-yellow-400 h-4 w-4" />
+                                    <span>4.8 rating</span>
+                                </div>
+                                <div className="flex items-center gap-1">
+                                    <LuUsers className="h-4 w-4" />
+                                    <span>15,420 students</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <LuClock className="h-4 w-4" />
+                                    <span>{course.id % 2 === 0 ? '42h' : '36h'}</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <LuLayoutGrid className="h-4 w-4" />
+                                    <span>{course.modules.reduce((acc, m) => acc + m.lessons.length, 0)} lessons</span>
+                                </div>
+                            </div>
+
+                            <div className="mt-8 text-sm text-white/70 font-medium">
+                                Created by <span className="text-emerald-400 underline cursor-pointer font-bold">{course.author}</span>
+                            </div>
+                        </div>
+
+                        {/* Curriculum Section */}
+                        <section className="bg-white rounded-2xl p-8 shadow-sm border border-slate-100">
+                            <div className="flex items-center justify-between mb-8">
+                                <h2 className="text-2xl font-bold text-secondary">Course Curriculum</h2>
+                                <span className="text-sm font-medium text-slate-500">
+                                    {course.modules.length} Modules • {course.modules.reduce((acc, m) => acc + m.lessons.length, 0)} Lessons
+                                </span>
+                            </div>
+
+                            <div className="space-y-4">
+                                {course.modules.length > 0 ? (
+                                    course.modules.map((module, idx) => (
+                                        <div key={module.id} className="border border-slate-100 rounded-xl overflow-hidden bg-white shadow-sm">
+                                            <button
+                                                onClick={() => toggleSection(idx)}
+                                                className="w-full flex items-center justify-between p-5 bg-slate-50/50 hover:bg-slate-50 transition-colors"
+                                            >
+                                                <div className="flex items-center gap-4 text-left">
+                                                    <span className="font-bold text-secondary">{module.title}</span>
+                                                    <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                                                        {module.lessons.length} lessons
+                                                    </span>
+                                                </div>
+                                                {openSections.includes(idx) ? <LuChevronUp className="text-slate-400" /> : <LuChevronDown className="text-slate-400" />}
+                                            </button>
+
+                                            {openSections.includes(idx) && (
+                                                <div className="border-t border-slate-50 py-2">
+                                                    {module.lessons.map((lesson) => (
+                                                        <div key={lesson.id} className="flex items-center justify-between px-5 py-4 hover:bg-slate-50 transition-colors cursor-pointer group">
+                                                            <div className="flex items-center gap-3">
+                                                                <LuPlay className="h-5 w-5 text-slate-400 group-hover:text-primary transition-colors" />
+                                                                <span className="text-[15px] font-medium text-slate-700">
+                                                                    {lesson.title}
+                                                                </span>
+                                                            </div>
+                                                            <div className="flex items-center gap-4">
+                                                                <span className="text-[13px] font-medium text-slate-400">{lesson.duration}</span>
+                                                                <LuLock className="h-4 w-4 text-slate-300" />
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    ))
+                                ) : (
+                                    <div className="rounded-xl border border-dashed border-slate-200 p-12 text-center text-slate-500 bg-slate-50/50">
+                                        <LuClock className="h-10 w-10 mx-auto mb-4 opacity-20" />
+                                        <p className="font-medium italic">Course content is being updated. Check back soon!</p>
+                                    </div>
+                                )}
+                            </div>
+                        </section>
+
+                        {/* Instructor Section */}
+                        <section className="bg-white rounded-2xl p-8 shadow-sm border border-slate-100">
+                            <h2 className="text-2xl font-bold text-secondary mb-8">Instructor</h2>
+                            <div className="flex items-center gap-5">
+                                <div className="h-20 w-20 rounded-full bg-emerald-500 flex items-center justify-center text-white text-2xl font-black shadow-lg shadow-emerald-500/20">
+                                    {course.author.split(' ').map(n => n[0]).join('')}
+                                </div>
+                                <div>
+                                    <h3 className="text-xl font-bold text-secondary">{course.author}</h3>
+                                    <p className="text-slate-500 font-medium">Expert Instructor • 15,420 students</p>
+                                    <p className="text-sm text-slate-400 mt-1 max-w-md">
+                                        Passionate educator and professional with years of experience in {course.category}.
+                                    </p>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+
+                    {/* Sticky Sidebar (Right) */}
+                    <div className="relative">
+                        <div className="lg:sticky lg:top-24 bg-white rounded-3xl overflow-hidden shadow-2xl border border-slate-100">
+                            {/* Visual Preview */}
+                            <div className={`relative h-56 ${course.image} flex items-center justify-center group cursor-pointer`}>
+                                <div className="absolute inset-0 bg-black/20 group-hover:bg-black/40 transition-all"></div>
+                                <div className="relative z-10 h-16 w-16 bg-white rounded-full flex items-center justify-center shadow-2xl transform group-hover:scale-110 transition-all">
+                                    <LuPlay className="h-6 w-6 text-primary ml-1" />
+                                </div>
+                            </div>
+
+                            <div className="p-8 space-y-4">
+                                <div className="mb-4">
+                                    <span className="text-3xl font-black text-secondary">Free</span>
+                                    <span className="ml-2 text-slate-400 line-through font-medium">$94.99</span>
+                                </div>
+
+                                <button className="w-full bg-emerald-500 text-white font-bold py-4 rounded-2xl shadow-lg shadow-emerald-500/20 hover:bg-emerald-600 transition-all active:scale-[0.98] flex items-center justify-center gap-2">
+                                    Enroll Free Now
+                                </button>
+
+                                <button className="w-full bg-white text-secondary border border-slate-200 font-bold py-4 rounded-2xl hover:bg-slate-50 transition-all flex items-center justify-center gap-2">
+                                    <LuDownload className="h-5 w-5" />
+                                    Download for Offline
+                                </button>
+
+                                <div className="pt-6 space-y-4 border-t border-slate-50">
+                                    <div className="flex items-center gap-3 text-slate-600">
+                                        <LuCircleCheck className="h-5 w-5 text-emerald-500 shrink-0" />
+                                        <span className="text-sm font-semibold">Full lifetime access</span>
+                                    </div>
+                                    <div className="flex items-center gap-3 text-slate-600">
+                                        <LuGraduationCap className="h-5 w-5 text-emerald-500 shrink-0" />
+                                        <span className="text-sm font-semibold">Certificate of completion</span>
+                                    </div>
+                                    <div className="flex items-center gap-3 text-slate-600">
+                                        <LuFileText className="h-5 w-5 text-emerald-500 shrink-0" />
+                                        <span className="text-sm font-semibold">Multiple downloadable resources</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    );
+}
