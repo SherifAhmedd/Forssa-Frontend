@@ -1,0 +1,421 @@
+'use client';
+
+import { useState } from 'react';
+import {
+    LuImage, LuSave, LuUpload, LuDollarSign, LuBookOpen, LuTag, LuType,
+    LuX, LuPlus, LuTrash, LuVideo, LuGripVertical, LuMonitor, LuChevronDown, LuChevronUp, LuFileVideo
+} from 'react-icons/lu';
+import Link from 'next/link';
+
+interface Lesson {
+    id: string;
+    title: string;
+    videoName: string | null;
+}
+
+interface Module {
+    id: string;
+    title: string;
+    lessons: Lesson[];
+    isOpen: boolean;
+}
+
+export default function CreateCoursePage() {
+    const [isLoading, setIsLoading] = useState(false);
+
+    // Form state
+    const [formData, setFormData] = useState({
+        title: "",
+        description: "",
+        category: "",
+        level: "Beginner",
+        price: "",
+        thumbnail: null as File | null
+    });
+
+    // Curriculum State
+    const [modules, setModules] = useState<Module[]>([
+        {
+            id: 'mod-1',
+            title: 'Introduction',
+            lessons: [
+                { id: 'les-1', title: 'Course Overview', videoName: null }
+            ],
+            isOpen: true
+        }
+    ]);
+
+    const handleThumbnailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (e.target.files && e.target.files[0]) {
+            setFormData({ ...formData, thumbnail: e.target.files[0] });
+        }
+    };
+
+    // Module Handlers
+    const addModule = () => {
+        const newModule: Module = {
+            id: `mod-${Date.now()}`,
+            title: `Module ${modules.length + 1}`,
+            lessons: [],
+            isOpen: true
+        };
+        setModules([...modules, newModule]);
+    };
+
+    const updateModuleTitle = (id: string, newTitle: string) => {
+        setModules(modules.map(m => m.id === id ? { ...m, title: newTitle } : m));
+    };
+
+    const deleteModule = (id: string) => {
+        setModules(modules.filter(m => m.id !== id));
+    };
+
+    const toggleModule = (id: string) => {
+        setModules(modules.map(m => m.id === id ? { ...m, isOpen: !m.isOpen } : m));
+    };
+
+    // Lesson Handlers
+    const addLesson = (moduleId: string) => {
+        const newLesson: Lesson = {
+            id: `les-${Date.now()}`,
+            title: 'New Lesson',
+            videoName: null
+        };
+        setModules(modules.map(m =>
+            m.id === moduleId ? { ...m, lessons: [...m.lessons, newLesson], isOpen: true } : m
+        ));
+    };
+
+    const updateLessonTitle = (moduleId: string, lessonId: string, newTitle: string) => {
+        setModules(modules.map(m =>
+            m.id === moduleId ? {
+                ...m,
+                lessons: m.lessons.map(l => l.id === lessonId ? { ...l, title: newTitle } : l)
+            } : m
+        ));
+    };
+
+    const deleteLesson = (moduleId: string, lessonId: string) => {
+        setModules(modules.map(m =>
+            m.id === moduleId ? {
+                ...m,
+                lessons: m.lessons.filter(l => l.id !== lessonId)
+            } : m
+        ));
+    };
+
+    const handleVideoUpload = (moduleId: string, lessonId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+        if (e.target.files && e.target.files[0]) {
+            const fileName = e.target.files[0].name;
+            setModules(modules.map(m =>
+                m.id === moduleId ? {
+                    ...m,
+                    lessons: m.lessons.map(l => l.id === lessonId ? { ...l, videoName: fileName } : l)
+                } : m
+            ));
+        }
+    };
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setIsLoading(true);
+
+        // Simulate API call
+        console.log({ ...formData, modules });
+        await new Promise(resolve => setTimeout(resolve, 1500));
+
+        setIsLoading(false);
+        alert("Course created successfully!");
+    };
+
+    const categories = [
+        "Web Development",
+        "Mobile Development",
+        "Data Science",
+        "Design",
+        "Business",
+        "Marketing"
+    ];
+
+    return (
+        <div className="min-h-screen bg-slate-50 py-8">
+            <div className="container mx-auto px-4 sm:px-6 lg:px-8">
+                <div className="mx-auto max-w-4xl">
+                    <div className="mb-8 flex items-center justify-between">
+                        <h1 className="text-3xl font-bold text-slate-900">Create New Course</h1>
+                        <Link href="/instructor/dashboard" className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-slate-500 shadow-sm transition-all hover:bg-slate-100 hover:text-slate-900">
+                            <LuX className="h-6 w-6" />
+                        </Link>
+                    </div>
+
+                    <form onSubmit={handleSubmit} className="space-y-8">
+                        {/* 1. Basic Information */}
+                        <div className="rounded-3xl bg-white p-8 shadow-sm border border-slate-100">
+                            <h2 className="mb-6 flex items-center gap-2 text-xl font-bold text-slate-900">
+                                <LuBookOpen className="h-5 w-5 text-primary" />
+                                Course Details
+                            </h2>
+
+                            <div className="grid grid-cols-1 gap-6">
+                                <div>
+                                    <label className="mb-2 block text-sm font-semibold text-slate-700">Course Title</label>
+                                    <div className="relative">
+                                        <div className="absolute left-4 top-3.5 flex items-center gap-2 text-slate-500">
+                                            <LuType className="h-5 w-5" />
+                                        </div>
+                                        <input
+                                            type="text"
+                                            value={formData.title}
+                                            onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                                            className="w-full rounded-xl border border-slate-200 pl-12 pr-4 py-3 text-slate-900 placeholder-slate-400 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                            placeholder="e.g. Advanced React Patterns"
+                                            required
+                                        />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="mb-2 block text-sm font-semibold text-slate-700">Description</label>
+                                    <textarea
+                                        rows={6}
+                                        value={formData.description}
+                                        onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                                        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-900 placeholder-slate-400 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                        placeholder="What will students learn in this course?"
+                                        required
+                                    />
+                                </div>
+
+                                <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                                    <div>
+                                        <label className="mb-2 block text-sm font-semibold text-slate-700">Category</label>
+                                        <div className="relative">
+                                            <div className="absolute left-4 top-3.5 flex items-center gap-2 text-slate-500">
+                                                <LuTag className="h-5 w-5" />
+                                            </div>
+                                            <select
+                                                value={formData.category}
+                                                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                                                className="w-full appearance-none rounded-xl border border-slate-200 pl-12 pr-10 py-3 text-slate-900 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                                required
+                                            >
+                                                <option value="" disabled>Select a category</option>
+                                                {categories.map(cat => (
+                                                    <option key={cat} value={cat}>{cat}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="mb-2 block text-sm font-semibold text-slate-700">Level</label>
+                                        <select
+                                            value={formData.level}
+                                            onChange={(e) => setFormData({ ...formData, level: e.target.value })}
+                                            className="w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-900 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                        >
+                                            <option value="Beginner">Beginner</option>
+                                            <option value="Intermediate">Intermediate</option>
+                                            <option value="Advanced">Advanced</option>
+                                            <option value="All Levels">All Levels</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 2. Curriculum Builder */}
+                        <div className="rounded-3xl bg-white p-8 shadow-sm border border-slate-100">
+                            <div className="mb-6 flex items-center justify-between">
+                                <h2 className="flex items-center gap-2 text-xl font-bold text-slate-900">
+                                    <LuMonitor className="h-5 w-5 text-primary" />
+                                    Course Curriculum
+                                </h2>
+                                <button
+                                    type="button"
+                                    onClick={addModule}
+                                    className="flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-200 transition-colors"
+                                >
+                                    <LuPlus className="h-4 w-4" />
+                                    Add Module
+                                </button>
+                            </div>
+
+                            <div className="space-y-6">
+                                {modules.map((module, mIndex) => (
+                                    <div key={module.id} className="rounded-2xl border border-slate-200 bg-slate-50 overflow-hidden">
+                                        {/* Module Header */}
+                                        <div className="flex items-center justify-between bg-white p-4 border-b border-slate-200">
+                                            <div className="flex items-center gap-3 flex-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => toggleModule(module.id)}
+                                                    className="text-slate-400 hover:text-slate-600"
+                                                >
+                                                    {module.isOpen ? <LuChevronUp className="h-5 w-5" /> : <LuChevronDown className="h-5 w-5" />}
+                                                </button>
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-bold text-slate-500">Module {mIndex + 1}:</span>
+                                                    <input
+                                                        type="text"
+                                                        value={module.title}
+                                                        onChange={(e) => updateModuleTitle(module.id, e.target.value)}
+                                                        className="bg-transparent font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary/50 rounded px-2 py-1"
+                                                        placeholder="Module Title"
+                                                    />
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => deleteModule(module.id)}
+                                                    className="p-2 text-slate-400 hover:text-red-500 transition-colors"
+                                                    title="Delete Module"
+                                                >
+                                                    <LuTrash className="h-5 w-5" />
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        {/* Lessons List */}
+                                        {module.isOpen && (
+                                            <div className="p-4 space-y-3">
+                                                {module.lessons.map((lesson, lIndex) => (
+                                                    <div key={lesson.id} className="flex items-center gap-3 rounded-xl bg-white p-3 shadow-sm border border-slate-100">
+                                                        <LuGripVertical className="h-5 w-5 text-slate-300 cursor-move" />
+                                                        <div className="flex-1 space-y-2">
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Lesson {lIndex + 1}</span>
+                                                                <input
+                                                                    type="text"
+                                                                    value={lesson.title}
+                                                                    onChange={(e) => updateLessonTitle(module.id, lesson.id, e.target.value)}
+                                                                    className="w-full bg-transparent font-medium text-slate-900 focus:outline-none focus:border-b focus:border-primary"
+                                                                    placeholder="Lesson Title"
+                                                                />
+                                                            </div>
+                                                            <div className="flex items-center gap-3">
+                                                                <label className="flex items-center gap-2 text-xs font-semibold text-primary cursor-pointer hover:text-primary-hover group">
+                                                                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 group-hover:bg-primary/20 transition-colors">
+                                                                        <LuVideo className="h-4 w-4" />
+                                                                    </div>
+                                                                    <span>{lesson.videoName ? 'Change Video' : 'Upload Video'}</span>
+                                                                    <input
+                                                                        type="file"
+                                                                        accept="video/*"
+                                                                        className="hidden"
+                                                                        onChange={(e) => handleVideoUpload(module.id, lesson.id, e)}
+                                                                    />
+                                                                </label>
+                                                                {lesson.videoName && (
+                                                                    <div className="flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-1.5 text-xs text-slate-600">
+                                                                        <LuFileVideo className="h-3 w-3" />
+                                                                        <span className="max-w-[200px] truncate">{lesson.videoName}</span>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => deleteLesson(module.id, lesson.id)}
+                                                            className="p-2 text-slate-400 hover:text-red-500 transition-colors"
+                                                            title="Delete Lesson"
+                                                        >
+                                                            <LuX className="h-4 w-4" />
+                                                        </button>
+                                                    </div>
+                                                ))}
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() => addLesson(module.id)}
+                                                    className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 py-3 text-sm font-semibold text-slate-500 hover:border-primary hover:text-primary transition-colors"
+                                                >
+                                                    <LuPlus className="h-4 w-4" />
+                                                    Add Lesson
+                                                </button>
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* 3. Media & Pricing */}
+                        <div className="rounded-3xl bg-white p-8 shadow-sm border border-slate-100">
+                            <h2 className="mb-6 flex items-center gap-2 text-xl font-bold text-slate-900">
+                                <LuImage className="h-5 w-5 text-primary" />
+                                Media & Pricing
+                            </h2>
+
+                            <div className="grid grid-cols-1 gap-8 md:grid-cols-2">
+                                <div>
+                                    <label className="mb-2 block text-sm font-semibold text-slate-700">Course Thumbnail</label>
+                                    <div className="flex w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 py-12 transition-colors hover:bg-slate-100">
+                                        <div className="text-center">
+                                            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 mb-3">
+                                                <LuUpload className="h-6 w-6 text-slate-400" />
+                                            </div>
+                                            <div className="mt-2 flex text-sm text-slate-600 justify-center">
+                                                <label className="relative cursor-pointer rounded-md bg-transparent font-semibold text-primary focus-within:outline-none hover:text-primary-hover">
+                                                    <span>Upload a file</span>
+                                                    <input type="file" className="sr-only" accept="image/*" onChange={handleThumbnailChange} />
+                                                </label>
+                                            </div>
+                                            <p className="text-xs text-slate-500 mt-1">PNG, JPG, GIF up to 10MB</p>
+                                        </div>
+                                        {formData.thumbnail && (
+                                            <p className="mt-2 text-sm text-slate-600 font-medium">{formData.thumbnail.name}</p>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="mb-2 block text-sm font-semibold text-slate-700">Price (USD)</label>
+                                    <div className="relative">
+                                        <div className="absolute left-4 top-3.5 flex items-center gap-2 text-slate-500">
+                                            <LuDollarSign className="h-5 w-5" />
+                                        </div>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            value={formData.price}
+                                            onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                                            className="w-full rounded-xl border border-slate-200 pl-12 pr-4 py-3 text-slate-900 placeholder-slate-400 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                            placeholder="0.00"
+                                        />
+                                    </div>
+                                    <p className="mt-2 text-xs text-slate-500">Leave blank for free courses.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Submit Button */}
+                        <div className="flex justify-end pt-4 gap-4">
+                            <button
+                                type="button"
+                                className="rounded-xl px-6 py-3 font-semibold text-slate-600 hover:bg-slate-100 transition-colors"
+                            >
+                                Save Draft
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={isLoading}
+                                className="flex items-center gap-2 rounded-xl bg-primary px-8 py-3 font-bold text-white shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {isLoading ? (
+                                    <>Creating...</>
+                                ) : (
+                                    <>
+                                        <LuSave className="h-5 w-5" />
+                                        Create Course
+                                    </>
+                                )}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    );
+}

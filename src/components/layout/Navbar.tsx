@@ -10,11 +10,18 @@ export function Navbar() {
     const [activeSection, setActiveSection] = useState('home');
     const pathname = usePathname();
 
-    const navLinks = [
-        { id: 'home', href: '/', label: 'Home' },
-        { id: 'courses', href: '#courses', label: 'Courses' },
-        { id: 'success-stories', href: '#success-stories', label: 'Success Stories' },
-    ];
+    const isInstructorPage = pathname.includes('/instructor/dashboard') || pathname.includes('/courses') || pathname.includes('/instructor/profile') || pathname.includes('/instructor/courses/create');
+
+    const navLinks = isInstructorPage
+        ? [
+            { id: 'dashboard', href: '/instructor/dashboard', label: 'Dashboard' },
+            { id: 'courses', href: '/courses', label: 'Courses' },
+        ]
+        : [
+            { id: 'home', href: '/', label: 'Home' },
+            { id: 'courses', href: '#courses', label: 'Courses' },
+            { id: 'success-stories', href: '#success-stories', label: 'Success Stories' },
+        ];
 
     // Setup Intersection Observer for scroll-based highlighting
     useEffect(() => {
@@ -49,6 +56,12 @@ export function Navbar() {
     const isActive = (id: string) => {
         if (pathname === '/') {
             return activeSection === id;
+        }
+        if (isInstructorPage) {
+            // Simple active state for dashboard pages
+            if (id === 'dashboard' && pathname === '/instructor/dashboard') return true;
+            if (id === 'courses' && pathname === '/courses') return true;
+            return false;
         }
         return pathname === id || pathname.startsWith(id);
     };
@@ -100,17 +113,19 @@ export function Navbar() {
 
                     {/* Auth Buttons */}
                     <div className="hidden md:block">
-                        <div className="flex items-center space-x-4">
-                            <Link href="/login" className="text-base font-medium text-gray-700 hover:text-gray-900">
-                                Log in
-                            </Link>
-                            <Link
-                                href="/signup"
-                                className="rounded-md bg-primary px-4 py-2 text-base font-medium text-white transition-colors hover:bg-primary-hover"
-                            >
-                                Sign up
-                            </Link>
-                        </div>
+                        {!isInstructorPage && (
+                            <div className="flex items-center space-x-4">
+                                <Link href="/login" className="text-base font-medium text-gray-700 hover:text-gray-900">
+                                    Log in
+                                </Link>
+                                <Link
+                                    href="/signup"
+                                    className="rounded-md bg-primary px-4 py-2 text-base font-medium text-white transition-colors hover:bg-primary-hover"
+                                >
+                                    Sign up
+                                </Link>
+                            </div>
+                        )}
                     </div>
 
                     {/* Mobile menu button */}
@@ -148,22 +163,24 @@ export function Navbar() {
                             </Link>
                         ))}
                     </div>
-                    <div className="border-t border-gray-200 pb-3 pt-4">
-                        <div className="space-y-1 px-2">
-                            <Link
-                                href="/login"
-                                className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
-                            >
-                                Log in
-                            </Link>
-                            <Link
-                                href="/signup"
-                                className="block rounded-md bg-primary px-3 py-2 text-base font-medium text-white hover:bg-primary-hover"
-                            >
-                                Sign up
-                            </Link>
+                    {!isInstructorPage && (
+                        <div className="border-t border-gray-200 pb-3 pt-4">
+                            <div className="space-y-1 px-2">
+                                <Link
+                                    href="/login"
+                                    className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+                                >
+                                    Log in
+                                </Link>
+                                <Link
+                                    href="/signup"
+                                    className="block rounded-md bg-primary px-3 py-2 text-base font-medium text-white hover:bg-primary-hover"
+                                >
+                                    Sign up
+                                </Link>
+                            </div>
                         </div>
-                    </div>
+                    )}
                 </div>
             )}
         </nav>

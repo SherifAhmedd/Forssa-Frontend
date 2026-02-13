@@ -1,62 +1,7 @@
 import Link from 'next/link';
 import { LuArrowRight } from 'react-icons/lu';
 
-const courses = [
-    {
-        id: 1,
-        title: 'Complete Web Development Bootcamp',
-        author: 'Sarah Ahmed',
-        category: 'Web Development',
-        level: 'Beginner',
-        tag: 'FREE',
-        image: 'bg-gradient-to-br from-secondary to-sky',
-    },
-    {
-        id: 2,
-        title: 'Python for Data Science & Machine Learning',
-        author: 'Omar Khaled',
-        category: 'Data Science',
-        level: 'Intermediate',
-        tag: 'FREE',
-        image: 'bg-gradient-to-br from-primary to-sky',
-    },
-    {
-        id: 3,
-        title: 'UI/UX Design Fundamentals',
-        author: 'Layla Hassan',
-        category: 'UI/UX Design',
-        level: 'Beginner',
-        tag: 'FREE',
-        image: 'bg-gradient-to-br from-pink-500 to-orange-400',
-    },
-    {
-        id: 4,
-        title: 'Mobile App Development with React Native',
-        author: 'Marcus Johnson',
-        category: 'Mobile Apps',
-        level: 'Intermediate',
-        tag: 'FREE',
-        image: 'bg-gradient-to-br from-blue-600 to-cyan-400',
-    },
-    {
-        id: 5,
-        title: 'Digital Marketing & SEO Mastery',
-        author: 'Amina Al-Rashid',
-        category: 'Digital Marketing',
-        level: 'Beginner',
-        tag: 'FREE',
-        image: 'bg-gradient-to-br from-yellow-500 to-amber-400',
-    },
-    {
-        id: 6,
-        title: 'Cybersecurity Essentials',
-        author: 'David Chen',
-        category: 'Cybersecurity',
-        level: 'Intermediate',
-        tag: 'FREE',
-        image: 'bg-gradient-to-br from-red-600 to-red-400',
-    },
-];
+import { courses } from '@/data/courses';
 
 export function FeaturedCourses() {
     return (
@@ -84,11 +29,7 @@ export function FeaturedCourses() {
                         >
                             {/* Card Image */}
                             <div className={`relative h-64 w-full ${course.image}`}>
-                                <div className="absolute left-4 top-4">
-                                    <span className="rounded-full bg-primary px-3 py-1 text-xs font-bold uppercase text-white">
-                                        {course.tag}
-                                    </span>
-                                </div>
+
                                 <div className="absolute right-4 top-4">
                                     <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-secondary shadow-sm">
                                         {course.level}
@@ -100,7 +41,13 @@ export function FeaturedCourses() {
                             <div className="p-6">
                                 <div className="mb-2 text-sm font-medium text-primary">{course.category}</div>
                                 <h3 className="mb-2 text-xl font-bold text-secondary">{course.title}</h3>
-                                <p className="text-sm text-gray-500">{course.author}</p>
+                                <p className="mb-4 text-sm text-gray-500">{course.author}</p>
+                                <Link
+                                    href={`/courses/${course.id}`}
+                                    className="flex w-full items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover hover:scale-[1.02]"
+                                >
+                                    View Course
+                                </Link>
                             </div>
                         </div>
                     ))}
