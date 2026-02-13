@@ -1,0 +1,302 @@
+'use client';
+
+import { useState } from 'react';
+import Image from 'next/image';
+import { LuCamera, LuSave, LuLinkedin, LuTwitter, LuFacebook, LuGlobe, LuLock, LuUser, LuMail, LuLink } from 'react-icons/lu';
+
+export default function EditProfilePage() {
+    const [isLoading, setIsLoading] = useState(false);
+
+    // Mock initial data
+    const [formData, setFormData] = useState({
+        name: "Dr. Sarah Wilson",
+        email: "sarah.wilson@example.com",
+        username: "sarah_w",
+        bio: "passionate about teaching web development and cloud computing. I have over 10 years of industry experience and love helping others learn.",
+        avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?ixlib=rb-1.2.1&auto=format&fit=crop&w=256&q=80",
+        currentPassword: "",
+        newPassword: "",
+        confirmPassword: "",
+        socials: {
+            linkedin: "linkedin.com/in/sarahwilson",
+            twitter: "twitter.com/sarahw_dev",
+            facebook: "facebook.com/sarahwilson",
+            customLinks: [""]
+        }
+    });
+
+    const addCustomLink = () => {
+        setFormData({
+            ...formData,
+            socials: {
+                ...formData.socials,
+                customLinks: [...formData.socials.customLinks, ""]
+            }
+        });
+    };
+
+    const updateCustomLink = (index: number, value: string) => {
+        const newLinks = [...formData.socials.customLinks];
+        newLinks[index] = value;
+        setFormData({
+            ...formData,
+            socials: {
+                ...formData.socials,
+                customLinks: newLinks
+            }
+        });
+    };
+
+    const removeCustomLink = (index: number) => {
+        const newLinks = formData.socials.customLinks.filter((_, i) => i !== index);
+        setFormData({
+            ...formData,
+            socials: {
+                ...formData.socials,
+                customLinks: newLinks
+            }
+        });
+    };
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setIsLoading(true);
+
+        // Simulate API call
+        await new Promise(resolve => setTimeout(resolve, 1500));
+
+        setIsLoading(false);
+        alert("Profile updated successfully!");
+    };
+
+    return (
+        <div className="min-h-screen bg-slate-50 py-8">
+            <div className="container mx-auto px-4 sm:px-6 lg:px-8">
+                <div className="mx-auto max-w-4xl">
+                    <h1 className="mb-8 text-3xl font-bold text-slate-900">Edit Profile</h1>
+
+                    <form onSubmit={handleSubmit} className="space-y-8">
+                        {/* 1. Basic Information */}
+                        <div className="rounded-3xl bg-white p-8 shadow-sm border border-slate-100">
+                            <h2 className="mb-6 flex items-center gap-2 text-xl font-bold text-slate-900">
+                                <LuUser className="h-5 w-5 text-primary" />
+                                Basic Information
+                            </h2>
+
+                            <div className="mb-8 flex flex-col items-center gap-6 sm:flex-row">
+                                <div className="relative group cursor-pointer">
+                                    <div className="h-24 w-24 overflow-hidden rounded-full border-4 border-slate-50 shadow-sm">
+                                        <Image
+                                            src={formData.avatar}
+                                            alt="Profile"
+                                            width={96}
+                                            height={96}
+                                            className="h-full w-full object-cover transition-opacity group-hover:opacity-75"
+                                        />
+                                    </div>
+                                    <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/30 opacity-0 transition-opacity group-hover:opacity-100">
+                                        <LuCamera className="h-6 w-6 text-white" />
+                                    </div>
+                                </div>
+                                <div className="text-center sm:text-left">
+                                    <button type="button" className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                                        Change Photo
+                                    </button>
+                                    <p className="mt-2 text-xs text-slate-500">JPG, GIF or PNG. 1MB Max.</p>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                                <div>
+                                    <label className="mb-2 block text-sm font-semibold text-slate-700">Full Name</label>
+                                    <input
+                                        type="text"
+                                        value={formData.name}
+                                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                                        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-900 placeholder-slate-400 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="mb-2 block text-sm font-semibold text-slate-700">Username</label>
+                                    <input
+                                        type="text"
+                                        value={formData.username}
+                                        onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+                                        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-900 placeholder-slate-400 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                    />
+                                </div>
+                                <div className="md:col-span-2">
+                                    <label className="mb-2 block text-sm font-semibold text-slate-700">Email Address</label>
+                                    <div className="relative">
+                                        <LuMail className="absolute left-4 top-3.5 h-5 w-5 text-slate-400" />
+                                        <input
+                                            type="email"
+                                            value={formData.email}
+                                            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                                            className="w-full rounded-xl border border-slate-200 pl-11 pr-4 py-3 text-slate-900 placeholder-slate-400 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                        />
+                                    </div>
+                                </div>
+                                <div className="md:col-span-2">
+                                    <label className="mb-2 block text-sm font-semibold text-slate-700">Bio</label>
+                                    <textarea
+                                        rows={4}
+                                        value={formData.bio}
+                                        onChange={(e) => setFormData({ ...formData, bio: e.target.value })}
+                                        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-900 placeholder-slate-400 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                    />
+                                    <p className="mt-2 text-right text-xs text-slate-500">Brief description for your profile.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 2. Security */}
+                        <div className="rounded-3xl bg-white p-8 shadow-sm border border-slate-100">
+                            <h2 className="mb-6 flex items-center gap-2 text-xl font-bold text-slate-900">
+                                <LuLock className="h-5 w-5 text-primary" />
+                                Security
+                            </h2>
+                            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                                <div className="md:col-span-2">
+                                    <label className="mb-2 block text-sm font-semibold text-slate-700">Current Password</label>
+                                    <input
+                                        type="password"
+                                        value={formData.currentPassword}
+                                        onChange={(e) => setFormData({ ...formData, currentPassword: e.target.value })}
+                                        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-900 placeholder-slate-400 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="mb-2 block text-sm font-semibold text-slate-700">New Password</label>
+                                    <input
+                                        type="password"
+                                        value={formData.newPassword}
+                                        onChange={(e) => setFormData({ ...formData, newPassword: e.target.value })}
+                                        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-900 placeholder-slate-400 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="mb-2 block text-sm font-semibold text-slate-700">Confirm New Password</label>
+                                    <input
+                                        type="password"
+                                        value={formData.confirmPassword}
+                                        onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
+                                        className="w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-900 placeholder-slate-400 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 3. Social Links */}
+                        <div className="rounded-3xl bg-white p-8 shadow-sm border border-slate-100">
+                            <h2 className="mb-6 flex items-center gap-2 text-xl font-bold text-slate-900">
+                                <LuGlobe className="h-5 w-5 text-primary" />
+                                Social Profiles
+                            </h2>
+                            <div className="space-y-6">
+                                <div className="relative">
+                                    <div className="absolute left-4 top-3.5 flex items-center gap-2 text-slate-500">
+                                        <LuLinkedin className="h-5 w-5" />
+                                        <span className="text-sm font-medium">/in/</span>
+                                    </div>
+                                    <input
+                                        type="text"
+                                        value={formData.socials.linkedin}
+                                        onChange={(e) => setFormData({ ...formData, socials: { ...formData.socials, linkedin: e.target.value } })}
+                                        className="w-full rounded-xl border border-slate-200 pl-24 pr-4 py-3 text-slate-900 placeholder-slate-400 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                        placeholder="username"
+                                    />
+                                </div>
+                                <div className="relative">
+                                    <div className="absolute left-4 top-3.5 flex items-center gap-2 text-slate-500">
+                                        <LuTwitter className="h-5 w-5" />
+                                        <span className="text-sm font-medium">@</span>
+                                    </div>
+                                    <input
+                                        type="text"
+                                        value={formData.socials.twitter}
+                                        onChange={(e) => setFormData({ ...formData, socials: { ...formData.socials, twitter: e.target.value } })}
+                                        className="w-full rounded-xl border border-slate-200 pl-16 pr-4 py-3 text-slate-900 placeholder-slate-400 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                        placeholder="username"
+                                    />
+                                </div>
+                                <div className="relative">
+                                    <div className="absolute left-4 top-3.5 flex items-center gap-2 text-slate-500">
+                                        <LuFacebook className="h-5 w-5" />
+                                        <span className="text-sm font-medium">facebook.com/</span>
+                                    </div>
+                                    <input
+                                        type="text"
+                                        value={formData.socials.facebook}
+                                        onChange={(e) => setFormData({ ...formData, socials: { ...formData.socials, facebook: e.target.value } })}
+                                        className="w-full rounded-xl border border-slate-200 pl-32 pr-4 py-3 text-slate-900 placeholder-slate-400 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                        placeholder="username"
+                                    />
+                                </div>
+                                <div className="pt-4 border-t border-slate-100">
+                                    <div className="mb-4 flex items-center justify-between">
+                                        <label className="block text-sm font-semibold text-slate-700">Custom Links</label>
+                                        <button
+                                            type="button"
+                                            onClick={addCustomLink}
+                                            className="text-sm font-semibold text-primary hover:text-primary-hover"
+                                        >
+                                            + Add Link
+                                        </button>
+                                    </div>
+                                    <div className="space-y-3">
+                                        {formData.socials.customLinks.map((link, index) => (
+                                            <div key={index} className="relative flex items-center gap-2">
+                                                <div className="relative flex-1">
+                                                    <div className="absolute left-4 top-3.5 flex items-center gap-2 text-slate-500">
+                                                        <LuLink className="h-5 w-5" />
+                                                    </div>
+                                                    <input
+                                                        type="text"
+                                                        value={link}
+                                                        onChange={(e) => updateCustomLink(index, e.target.value)}
+                                                        className="w-full rounded-xl border border-slate-200 pl-12 pr-4 py-3 text-slate-900 placeholder-slate-400 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                                        placeholder="https://any-other-link.com"
+                                                    />
+                                                </div>
+                                                {formData.socials.customLinks.length > 1 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => removeCustomLink(index)}
+                                                        className="flex-shrink-0 p-2 text-slate-400 hover:text-red-500"
+                                                        title="Remove link"
+                                                    >
+                                                        <span className="sr-only">Remove</span>
+                                                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Submit Button */}
+                        <div className="flex justify-end pt-4">
+                            <button
+                                type="submit"
+                                disabled={isLoading}
+                                className="flex items-center gap-2 rounded-xl bg-primary px-8 py-3 font-bold text-white shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {isLoading ? (
+                                    <>Saving...</>
+                                ) : (
+                                    <>
+                                        <LuSave className="h-5 w-5" />
+                                        Save Changes
+                                    </>
+                                )}
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    );
+}

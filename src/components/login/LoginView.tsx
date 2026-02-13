@@ -1,11 +1,37 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import AuthLayout from '@/components/auth/shared/AuthLayout';
 import SocialLogins from '@/components/auth/shared/SocialLogins';
 import AuthInput from '@/components/auth/shared/AuthInput';
 
 export default function LoginView() {
+    const router = useRouter();
+    const [isLoading, setIsLoading] = useState(false);
+
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        setIsLoading(true);
+
+        const formData = new FormData(e.currentTarget);
+        const email = formData.get('email') as string;
+
+        // Simulate API call
+        await new Promise(resolve => setTimeout(resolve, 1000));
+
+        // Simple logic for demonstration:
+        // If email contains "instructor", redirect to instructor dashboard
+        if (email.toLowerCase().includes('instructor')) {
+            router.push('/instructor/dashboard');
+        } else {
+            router.push('/');
+        }
+
+        setIsLoading(false);
+    };
+
     return (
         <AuthLayout
             title="Log in"
@@ -20,9 +46,10 @@ export default function LoginView() {
             </div>
 
             {/* Login Form */}
-            <form className="space-y-6">
+            <form className="space-y-6" onSubmit={handleSubmit}>
                 <AuthInput
                     id="email"
+                    name="email"
                     type="email"
                     label="Email"
                     placeholder="your@email.com"
@@ -31,6 +58,7 @@ export default function LoginView() {
 
                 <AuthInput
                     id="password"
+                    name="password"
                     type="password"
                     label="Password"
                     placeholder="••••••••"
@@ -49,9 +77,10 @@ export default function LoginView() {
 
                 <button
                     type="submit"
-                    className="w-full rounded-xl bg-primary py-3.5 font-bold text-white shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover hover:scale-[1.01] active:scale-[0.99]"
+                    disabled={isLoading}
+                    className="w-full rounded-xl bg-primary py-3.5 font-bold text-white shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover hover:scale-[1.01] active:scale-[0.99] disabled:opacity-70 disabled:cursor-not-allowed"
                 >
-                    Log in
+                    {isLoading ? 'Logging in...' : 'Log in'}
                 </button>
             </form>
 

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { FaUserTie } from 'react-icons/fa';
 import { LuUser } from 'react-icons/lu';
 import AuthLayout from '@/components/auth/shared/AuthLayout';
@@ -10,9 +11,27 @@ import AuthInput from '@/components/auth/shared/AuthInput';
 import FinancialAidSection from '@/components/signup/FinancialAidSection';
 
 export default function SignupView() {
+    const router = useRouter();
     const [role, setRole] = useState<'student' | 'instructor'>('student');
     const [requestsAid, setRequestsAid] = useState(false);
     const [file, setFile] = useState<File | null>(null);
+    const [isLoading, setIsLoading] = useState(false);
+
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        setIsLoading(true);
+
+        // Simulate API call
+        await new Promise(resolve => setTimeout(resolve, 1000));
+
+        if (role === 'instructor') {
+            router.push('/instructor/dashboard');
+        } else {
+            router.push('/');
+        }
+
+        setIsLoading(false);
+    };
 
     return (
         <AuthLayout
@@ -53,7 +72,7 @@ export default function SignupView() {
             </div>
 
             {/* Signup Form */}
-            <form className="space-y-4">
+            <form className="space-y-4" onSubmit={handleSubmit}>
                 <div className="space-y-3">
                     <AuthInput
                         id="fullname"
@@ -92,9 +111,10 @@ export default function SignupView() {
 
                 <button
                     type="submit"
-                    className="w-full rounded-xl bg-primary py-4 font-bold text-white shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover hover:scale-[1.01] active:scale-[0.99]"
+                    disabled={isLoading}
+                    className="w-full rounded-xl bg-primary py-4 font-bold text-white shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover hover:scale-[1.01] active:scale-[0.99] disabled:opacity-70 disabled:cursor-not-allowed"
                 >
-                    Create {role.charAt(0).toUpperCase() + role.slice(1)} Account
+                    {isLoading ? 'Creating Account...' : `Create ${role.charAt(0).toUpperCase() + role.slice(1)} Account`}
                 </button>
             </form>
 
