@@ -23,7 +23,7 @@ export function FeaturedCourses() {
                 </div>
 
                 <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
-                    {courses.map((course) => (
+                    {courses.slice(0, 6).map((course) => (
                         <CourseCard key={course.id} {...course} />
                     ))}
                 </div>

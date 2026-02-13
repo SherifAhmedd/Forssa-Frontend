@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 
 interface CourseCardProps {
     id: number;
@@ -14,9 +15,12 @@ interface CourseCardProps {
 }
 
 export function CourseCard({ id, title, author, category, level, tag, image }: CourseCardProps) {
+    const pathname = usePathname() || '';
+    const prefix = pathname.startsWith('/student') ? '/student' : pathname.startsWith('/instructor') ? '/instructor' : '';
+
     return (
         <Link
-            href={`/courses/${id}`}
+            href={`${prefix}/courses/${id}`}
             className="group overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm transition-all hover:shadow-xl block"
         >
             {/* Card Image */}

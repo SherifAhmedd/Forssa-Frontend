@@ -1,5 +1,4 @@
 import { LuGlobe, LuSmartphone, LuDatabase, LuPalette, LuTrendingUp, LuBriefcase, LuCpu, LuLock } from 'react-icons/lu';
-import { IconType } from 'react-icons';
 
 export interface Course {
     id: number;
@@ -9,6 +8,20 @@ export interface Course {
     level: string;
     tag: string;
     image: string;
+    description: string;
+    modules: Module[];
+}
+
+export interface Module {
+    id: number;
+    title: string;
+    lessons: Lesson[];
+}
+
+export interface Lesson {
+    id: number;
+    title: string;
+    duration: string;
 }
 
 export const courses: Course[] = [
@@ -20,6 +33,25 @@ export const courses: Course[] = [
         level: 'Beginner',
         tag: 'FREE',
         image: 'bg-gradient-to-br from-secondary to-sky',
+        description: 'Learn full-stack web development from scratch. This comprehensive course covers HTML, CSS, JavaScript, React, Node.js, and more.',
+        modules: [
+            {
+                id: 1,
+                title: 'Introduction to Web Development',
+                lessons: [
+                    { id: 1, title: 'How the Internet Works', duration: '10:00' },
+                    { id: 2, title: 'Setting up your Environment', duration: '15:00' },
+                ]
+            },
+            {
+                id: 2,
+                title: 'HTML 5 Mastery',
+                lessons: [
+                    { id: 3, title: 'HTML Structure', duration: '20:00' },
+                    { id: 4, title: 'Semantic HTML', duration: '25:00' },
+                ]
+            }
+        ]
     },
     {
         id: 2,
@@ -29,6 +61,17 @@ export const courses: Course[] = [
         level: 'Intermediate',
         tag: 'FREE',
         image: 'bg-gradient-to-br from-primary to-sky',
+        description: 'Master Python for data science and machine learning. Learn to use NumPy, Pandas, Matplotlib, Scikit-Learn, and more.',
+        modules: [
+            {
+                id: 1,
+                title: 'Python Crash Course',
+                lessons: [
+                    { id: 1, title: 'Python Basics', duration: '30:00' },
+                    { id: 2, title: 'Data Structures', duration: '45:00' },
+                ]
+            }
+        ]
     },
     {
         id: 3,
@@ -38,6 +81,8 @@ export const courses: Course[] = [
         level: 'Beginner',
         tag: 'FREE',
         image: 'bg-gradient-to-br from-pink-500 to-orange-400',
+        description: 'Learn the principles of UI/UX design. Master color theory, typography, spacing, and create stunning user interfaces.',
+        modules: []
     },
     {
         id: 4,
@@ -47,6 +92,8 @@ export const courses: Course[] = [
         level: 'Intermediate',
         tag: 'FREE',
         image: 'bg-gradient-to-br from-blue-600 to-cyan-400',
+        description: 'Build native mobile apps for iOS and Android using React Native. Learn navigation, state management, and device features.',
+        modules: []
     },
     {
         id: 5,
@@ -56,6 +103,8 @@ export const courses: Course[] = [
         level: 'Beginner',
         tag: 'FREE',
         image: 'bg-gradient-to-br from-yellow-500 to-amber-400',
+        description: 'Master digital marketing strategies and SEO techniques to grow your business and reach a wider audience.',
+        modules: []
     },
     {
         id: 6,
@@ -65,6 +114,8 @@ export const courses: Course[] = [
         level: 'Intermediate',
         tag: 'FREE',
         image: 'bg-gradient-to-br from-red-600 to-red-400',
+        description: 'Learn the fundamentals of cybersecurity. Understand common threats, vulnerabilities, and how to secure systems.',
+        modules: []
     },
 ];
 

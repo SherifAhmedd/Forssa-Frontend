@@ -12,6 +12,8 @@ export function Navbar() {
     const [activeSection, setActiveSection] = useState('home');
     const pathname = usePathname();
 
+    const isInstructorPage = pathname.startsWith('/instructor');
+
     // Load role from localStorage on mount and sync with URL
     useEffect(() => {
         const checkRole = () => {
@@ -40,29 +42,30 @@ export function Navbar() {
         checkRole();
         setIsMounted(true);
 
-        // Listen for storage changes (for same-page sync or multi-tab)
+        // Listen for storage changes
         window.addEventListener('storage', checkRole);
         return () => window.removeEventListener('storage', checkRole);
-    }, [pathname]); // Re-run when pathname changes to catch URL-based Role switching
+    }, [pathname]);
 
-    // URL-based role management is now automatic via useEffect
-    // Removing manual toggle function as it's no longer needed
-
-    const navLinks = userRole === 'student'
+    const navLinks = isInstructorPage
         ? [
-            { id: 'courses', href: '/student/courses', label: 'Courses' },
-            { id: 'dashboard', href: '/student/dashboard', label: 'Dashboard' },
+            { id: 'dashboard', href: '/instructor/dashboard', label: 'Dashboard' },
+            { id: 'courses', href: '/instructor/courses', label: 'Courses' },
         ]
-        : [
-            { id: 'home', href: '/', label: 'Home' },
-            { id: 'courses', href: '#courses', label: 'Courses' },
-            { id: 'success-stories', href: '#success-stories', label: 'Success Stories' },
-        ];
+        : userRole === 'student'
+            ? [
+                { id: 'courses', href: '/student/courses', label: 'Courses' },
+                { id: 'dashboard', href: '/student/dashboard', label: 'Dashboard' },
+            ]
+            : [
+                { id: 'home', href: '/', label: 'Home' },
+                { id: 'courses', href: '#courses', label: 'Courses' },
+                { id: 'success-stories', href: '#success-stories', label: 'Success Stories' },
+            ];
 
     // Setup Intersection Observer for scroll-based highlighting
     useEffect(() => {
-        // Only run on home page and when not a student
-        if (pathname !== '/' || userRole === 'student' || !isMounted) {
+        if (pathname !== '/' || userRole === 'student' || isInstructorPage || !isMounted) {
             return;
         }
 
@@ -81,18 +84,22 @@ export function Navbar() {
         };
 
         const observer = new IntersectionObserver(observerCallback, observerOptions);
-
-        // Observe all sections
         const sections = document.querySelectorAll('section[id]');
         sections.forEach((section) => observer.observe(section));
 
         return () => {
             sections.forEach((section) => observer.unobserve(section));
         };
-    }, [pathname, userRole, isMounted]);
+    }, [pathname, userRole, isMounted, isInstructorPage]);
 
     const isActive = (id: string) => {
-        if (pathname === '/' && userRole !== 'student') return activeSection === id;
+        if (pathname === '/' && userRole !== 'student' && !isInstructorPage) return activeSection === id;
+
+        if (isInstructorPage) {
+            if (id === 'dashboard' && pathname === '/instructor/dashboard') return true;
+            if (id === 'courses' && pathname === '/courses') return true;
+            return false;
+        }
 
         const studentPrefix = userRole === 'student' ? '/student' : '';
         const targetPath = `${studentPrefix}/${id}`;
@@ -105,7 +112,6 @@ export function Navbar() {
             e.preventDefault();
             const sectionId = href.substring(1);
             if (pathname !== '/') {
-                // If not on home page, navigate to home first
                 window.location.href = `/${href}`;
                 return;
             }
@@ -117,9 +123,9 @@ export function Navbar() {
         }
     };
 
-    // Prevent hydration mismatch by not rendering the role-dependent parts until mounted
     const renderAuthSection = () => {
         if (!isMounted) return null;
+        if (isInstructorPage) return null;
 
         return (
             <div className="flex items-center space-x-4">
@@ -217,30 +223,32 @@ export function Navbar() {
                             </Link>
                         ))}
                     </div>
-                    <div className="border-t border-gray-200 pb-3 pt-4">
-                        <div className="space-y-1 px-2">
-                            {isMounted && userRole === 'guest' ? (
-                                <>
-                                    <Link
-                                        href="/login"
-                                        className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
-                                    >
-                                        Log in
-                                    </Link>
-                                    <Link
-                                        href="/signup"
-                                        className="block rounded-md bg-primary px-3 py-2 text-base font-medium text-white hover:bg-primary-hover"
-                                    >
-                                        Sign up
-                                    </Link>
-                                </>
-                            ) : isMounted && (
-                                <div className="px-3 py-2 text-base font-medium text-gray-700">
-                                    Logged in as Student
-                                </div>
-                            )}
+                    {!isInstructorPage && (
+                        <div className="border-t border-gray-200 pb-3 pt-4">
+                            <div className="space-y-1 px-2">
+                                {isMounted && userRole === 'guest' ? (
+                                    <>
+                                        <Link
+                                            href="/login"
+                                            className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+                                        >
+                                            Log in
+                                        </Link>
+                                        <Link
+                                            href="/signup"
+                                            className="block rounded-md bg-primary px-3 py-2 text-base font-medium text-white hover:bg-primary-hover"
+                                        >
+                                            Sign up
+                                        </Link>
+                                    </>
+                                ) : isMounted && (
+                                    <div className="px-3 py-2 text-base font-medium text-gray-700">
+                                        Logged in as Student
+                                    </div>
+                                )}
+                            </div>
                         </div>
-                    </div>
+                    )}
                 </div>
             )}
         </nav>
