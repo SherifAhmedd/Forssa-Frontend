@@ -1,0 +1,93 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { LuFlame, LuBookOpen, LuMedal, LuClock, LuTarget, LuArrowRight } from 'react-icons/lu';
+import { CourseCard } from '@/components/courses/CourseCard';
+import { courses } from '@/data/courses';
+
+export default function DashboardPage() {
+    const stats = [
+        { label: 'Study Streak', value: '12 days', icon: LuFlame, color: 'text-orange-500', bg: 'bg-orange-50', dots: true },
+        { label: 'Courses', value: '3', icon: LuBookOpen, color: 'text-green-500', bg: 'bg-green-50' },
+        { label: 'Certificates', value: '2', icon: LuMedal, color: 'text-blue-500', bg: 'bg-blue-50' },
+        { label: 'Hours Learned', value: '48h', icon: LuClock, color: 'text-secondary', bg: 'bg-slate-100' },
+    ];
+
+    const continueCourses = courses.slice(0, 3);
+
+    return (
+        <div className="flex min-h-screen flex-col bg-slate-50/50">
+            {/* Header */}
+            <section className="bg-white py-10">
+                <div className="container mx-auto px-4 sm:px-6 lg:px-8">
+                    <h1 className="text-4xl font-bold text-secondary">My Dashboard</h1>
+                    <p className="text-slate-500 mt-1 text-lg">Track your learning journey</p>
+                </div>
+            </section>
+
+            <section className="py-8">
+                <div className="container mx-auto px-4 sm:px-6 lg:px-8">
+                    {/* Stats Grid */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                        {stats.map((stat, idx) => (
+                            <div key={idx} className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
+                                <div className="flex items-center gap-3 mb-4">
+                                    <div className={`p-2 rounded-lg ${stat.bg}`}>
+                                        <stat.icon className={`h-5 w-5 ${stat.color}`} />
+                                    </div>
+                                    <span className="text-sm font-semibold text-slate-400">{stat.label}</span>
+                                </div>
+                                <div className="text-3xl font-bold text-secondary mb-2">{stat.value}</div>
+                                {stat.dots && (
+                                    <div className="flex gap-1">
+                                        {[1, 2, 3, 4, 5, 6].map((i) => (
+                                            <div key={i} className={`h-2 w-2 rounded-full ${i <= 5 ? 'bg-emerald-500' : 'bg-slate-200'}`} />
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* Learning Path Section */}
+                    <div className="bg-[#F0FDF4] p-8 rounded-2xl border border-emerald-100 mb-12">
+                        <div className="flex items-center justify-between mb-4">
+                            <div className="flex items-center gap-3">
+                                <div className="bg-emerald-500 p-2 rounded-full">
+                                    <LuTarget className="h-5 w-5 text-white" />
+                                </div>
+                                <h2 className="text-xl font-bold text-secondary">Your Learning Path</h2>
+                            </div>
+                            <span className="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-xs font-bold">In Progress</span>
+                        </div>
+
+                        <p className="text-slate-600 mb-6 font-medium">Web Development: Start from zero → Job ready</p>
+
+                        <div className="w-full bg-secondary h-2.5 rounded-full overflow-hidden mb-3">
+                            <div className="bg-emerald-500 h-full w-[45%]" />
+                        </div>
+
+                        <div className="text-sm font-semibold text-slate-400">
+                            45% complete • 4 of 8 milestones reached
+                        </div>
+                    </div>
+
+                    {/* Continue Learning Grid */}
+                    <div className="mb-8 flex items-center justify-between">
+                        <h2 className="text-2xl font-bold text-secondary">Continue Learning</h2>
+                        <Link href="/courses" className="text-primary font-bold hover:text-primary-hover flex items-center gap-1 group">
+                            Browse More <LuArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                        </Link>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3 mb-12">
+                        {continueCourses.map((course) => (
+                            <CourseCard key={course.id} {...course} />
+                        ))}
+                    </div>
+                </div>
+            </section>
+        </div>
+    );
+}

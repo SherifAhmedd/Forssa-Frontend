@@ -6,20 +6,65 @@ import { usePathname } from 'next/navigation';
 import { LuGraduationCap, LuMenu, LuX } from 'react-icons/lu';
 
 export function Navbar() {
+    const [userRole, setUserRole] = useState<'guest' | 'student'>('guest');
+    const [isMounted, setIsMounted] = useState(false);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [activeSection, setActiveSection] = useState('home');
     const pathname = usePathname();
 
-    const navLinks = [
-        { id: 'home', href: '/', label: 'Home' },
-        { id: 'courses', href: '#courses', label: 'Courses' },
-        { id: 'success-stories', href: '#success-stories', label: 'Success Stories' },
-    ];
+    // Load role from localStorage on mount and sync with URL
+    useEffect(() => {
+        const checkRole = () => {
+            const savedRole = localStorage.getItem('userRole') as 'guest' | 'student';
+
+            // Priority 1: URL path (if it has /student, force student role)
+            if (pathname.includes('/student')) {
+                if (savedRole !== 'student') {
+                    localStorage.setItem('userRole', 'student');
+                }
+                setUserRole('student');
+            }
+            // Priority 2: Force guest role on clean home page URL
+            else if (pathname === '/') {
+                if (savedRole !== 'guest') {
+                    localStorage.setItem('userRole', 'guest');
+                }
+                setUserRole('guest');
+            }
+            // Priority 3: Fallback to localStorage for other pages
+            else if (savedRole) {
+                setUserRole(savedRole);
+            }
+        };
+
+        checkRole();
+        setIsMounted(true);
+
+        // Listen for storage changes (for same-page sync or multi-tab)
+        window.addEventListener('storage', checkRole);
+        return () => window.removeEventListener('storage', checkRole);
+    }, [pathname]); // Re-run when pathname changes to catch URL-based Role switching
+
+    // URL-based role management is now automatic via useEffect
+    // Removing manual toggle function as it's no longer needed
+
+    const navLinks = userRole === 'student'
+        ? [
+            { id: 'courses', href: '/student/courses', label: 'Courses' },
+            { id: 'dashboard', href: '/student/dashboard', label: 'Dashboard' },
+        ]
+        : [
+            { id: 'home', href: '/', label: 'Home' },
+            { id: 'courses', href: '#courses', label: 'Courses' },
+            { id: 'success-stories', href: '#success-stories', label: 'Success Stories' },
+        ];
 
     // Setup Intersection Observer for scroll-based highlighting
     useEffect(() => {
-        // Only run on home page
-        if (pathname !== '/') return;
+        // Only run on home page and when not a student
+        if (pathname !== '/' || userRole === 'student' || !isMounted) {
+            return;
+        }
 
         const observerOptions = {
             root: null,
@@ -44,25 +89,59 @@ export function Navbar() {
         return () => {
             sections.forEach((section) => observer.unobserve(section));
         };
-    }, [pathname]);
+    }, [pathname, userRole, isMounted]);
 
     const isActive = (id: string) => {
-        if (pathname === '/') {
-            return activeSection === id;
-        }
-        return pathname === id || pathname.startsWith(id);
+        if (pathname === '/' && userRole !== 'student') return activeSection === id;
+
+        const studentPrefix = userRole === 'student' ? '/student' : '';
+        const targetPath = `${studentPrefix}/${id}`;
+
+        return pathname === targetPath || pathname.startsWith(targetPath);
     };
 
     const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
         if (href.startsWith('#')) {
             e.preventDefault();
             const sectionId = href.substring(1);
+            if (pathname !== '/') {
+                // If not on home page, navigate to home first
+                window.location.href = `/${href}`;
+                return;
+            }
             const element = document.getElementById(sectionId);
             if (element) {
                 element.scrollIntoView({ behavior: 'smooth' });
                 setIsMenuOpen(false);
             }
         }
+    };
+
+    // Prevent hydration mismatch by not rendering the role-dependent parts until mounted
+    const renderAuthSection = () => {
+        if (!isMounted) return null;
+
+        return (
+            <div className="flex items-center space-x-4">
+                {userRole === 'guest' ? (
+                    <>
+                        <Link href="/login" className="text-base font-medium text-gray-700 hover:text-gray-900">
+                            Log in
+                        </Link>
+                        <Link
+                            href="/signup"
+                            className="rounded-md bg-primary px-4 py-2 text-base font-medium text-white transition-colors hover:bg-primary-hover"
+                        >
+                            Sign up
+                        </Link>
+                    </>
+                ) : (
+                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-primary font-bold">
+                        S
+                    </div>
+                )}
+            </div>
+        );
     };
 
     return (
@@ -100,17 +179,7 @@ export function Navbar() {
 
                     {/* Auth Buttons */}
                     <div className="hidden md:block">
-                        <div className="flex items-center space-x-4">
-                            <Link href="/login" className="text-base font-medium text-gray-700 hover:text-gray-900">
-                                Log in
-                            </Link>
-                            <Link
-                                href="/signup"
-                                className="rounded-md bg-primary px-4 py-2 text-base font-medium text-white transition-colors hover:bg-primary-hover"
-                            >
-                                Sign up
-                            </Link>
-                        </div>
+                        {renderAuthSection()}
                     </div>
 
                     {/* Mobile menu button */}
@@ -150,18 +219,26 @@ export function Navbar() {
                     </div>
                     <div className="border-t border-gray-200 pb-3 pt-4">
                         <div className="space-y-1 px-2">
-                            <Link
-                                href="/login"
-                                className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
-                            >
-                                Log in
-                            </Link>
-                            <Link
-                                href="/signup"
-                                className="block rounded-md bg-primary px-3 py-2 text-base font-medium text-white hover:bg-primary-hover"
-                            >
-                                Sign up
-                            </Link>
+                            {isMounted && userRole === 'guest' ? (
+                                <>
+                                    <Link
+                                        href="/login"
+                                        className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+                                    >
+                                        Log in
+                                    </Link>
+                                    <Link
+                                        href="/signup"
+                                        className="block rounded-md bg-primary px-3 py-2 text-base font-medium text-white hover:bg-primary-hover"
+                                    >
+                                        Sign up
+                                    </Link>
+                                </>
+                            ) : isMounted && (
+                                <div className="px-3 py-2 text-base font-medium text-gray-700">
+                                    Logged in as Student
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>
