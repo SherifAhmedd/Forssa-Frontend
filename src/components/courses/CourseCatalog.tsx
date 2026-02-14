@@ -21,17 +21,12 @@ export function CourseCatalog() {
     return (
         <div className="flex flex-col min-h-screen bg-white">
             {/* Header Section */}
-            <section className="bg-[#0F172A] py-16 text-white">
+            <section className="bg-[#0F1720] py-16 text-white">
                 <div className="container mx-auto px-4 sm:px-6 lg:px-8">
                     <div className="flex items-center gap-3 mb-4">
                         <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
                             {isStudent ? 'My Learning Journey' : 'Course Catalog'}
                         </h1>
-                        {isStudent && (
-                            <span className="bg-primary/20 text-primary border border-primary/30 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-widest mt-2">
-                                Student Mode
-                            </span>
-                        )}
                     </div>
                     <p className="mb-8 text-lg text-slate-400">
                         {isStudent

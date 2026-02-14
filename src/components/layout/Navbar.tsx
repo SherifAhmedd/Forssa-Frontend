@@ -3,12 +3,13 @@
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
-import { LuGraduationCap, LuMenu, LuX } from 'react-icons/lu';
+import { LuGraduationCap, LuMenu, LuX, LuUser, LuSettings, LuLogOut } from 'react-icons/lu';
 
 export function Navbar() {
     const [userRole, setUserRole] = useState<'guest' | 'student'>('guest');
     const [isMounted, setIsMounted] = useState(false);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const [isProfileOpen, setIsProfileOpen] = useState(false);
     const [activeSection, setActiveSection] = useState('home');
     const pathname = usePathname();
 
@@ -42,10 +43,22 @@ export function Navbar() {
         checkRole();
         setIsMounted(true);
 
+        const handleClickOutside = (event: MouseEvent) => {
+            const target = event.target as HTMLElement;
+            if (isProfileOpen && !target.closest('.profile-dropdown-container')) {
+                setIsProfileOpen(false);
+            }
+        };
+
+        document.addEventListener('mousedown', handleClickOutside);
+
         // Listen for storage changes
         window.addEventListener('storage', checkRole);
-        return () => window.removeEventListener('storage', checkRole);
-    }, [pathname]);
+        return () => {
+            window.removeEventListener('storage', checkRole);
+            document.removeEventListener('mousedown', handleClickOutside);
+        };
+    }, [pathname, isProfileOpen]);
 
     const navLinks = isInstructorPage
         ? [
@@ -54,8 +67,8 @@ export function Navbar() {
         ]
         : userRole === 'student'
             ? [
-                { id: 'courses', href: '/student/courses', label: 'Courses' },
                 { id: 'dashboard', href: '/student/dashboard', label: 'Dashboard' },
+                { id: 'courses', href: '/student/courses', label: 'Courses' },
             ]
             : [
                 { id: 'home', href: '/', label: 'Home' },
@@ -95,14 +108,8 @@ export function Navbar() {
     const isActive = (id: string) => {
         if (pathname === '/' && userRole !== 'student' && !isInstructorPage) return activeSection === id;
 
-        if (isInstructorPage) {
-            if (id === 'dashboard' && pathname === '/instructor/dashboard') return true;
-            if (id === 'courses' && pathname === '/courses') return true;
-            return false;
-        }
-
-        const studentPrefix = userRole === 'student' ? '/student' : '';
-        const targetPath = `${studentPrefix}/${id}`;
+        const prefix = isInstructorPage ? '/instructor' : (userRole === 'student' ? '/student' : '');
+        const targetPath = `${prefix}/${id}`;
 
         return pathname === targetPath || pathname.startsWith(targetPath);
     };
@@ -125,25 +132,74 @@ export function Navbar() {
 
     const renderAuthSection = () => {
         if (!isMounted) return null;
-        if (isInstructorPage) return null;
+
+        if (userRole === 'guest' && !isInstructorPage) {
+            return (
+                <div className="flex items-center space-x-4">
+                    <Link href="/login" className="text-base font-medium text-gray-700 hover:text-gray-900">
+                        Log in
+                    </Link>
+                    <Link
+                        href="/signup"
+                        className="rounded-md bg-primary px-4 py-2 text-base font-medium text-white transition-colors hover:bg-primary-hover"
+                    >
+                        Sign up
+                    </Link>
+                </div>
+            );
+        }
+
+        const userName = isInstructorPage ? 'Sarah Wilson' : 'Student User';
+        const userEmail = isInstructorPage ? 'sarah.wilson@example.com' : 'student@example.com';
+        const avatarLetter = userName.charAt(0).toUpperCase();
+
+        const profileLinks = isInstructorPage
+            ? [
+                { label: 'Edit Profile', href: '/instructor/profile/edit', icon: LuUser },
+                { label: 'Sign Out', href: '/login', icon: LuLogOut, className: 'text-red-600 hover:bg-red-50' },
+            ]
+            : [
+                { label: 'Edit Profile', href: '/dashboard/profile/edit', icon: LuUser },
+                { label: 'Sign Out', href: '/login', icon: LuLogOut, className: 'text-red-600 hover:bg-red-50' },
+            ];
 
         return (
-            <div className="flex items-center space-x-4">
-                {userRole === 'guest' ? (
-                    <>
-                        <Link href="/login" className="text-base font-medium text-gray-700 hover:text-gray-900">
-                            Log in
-                        </Link>
-                        <Link
-                            href="/signup"
-                            className="rounded-md bg-primary px-4 py-2 text-base font-medium text-white transition-colors hover:bg-primary-hover"
-                        >
-                            Sign up
-                        </Link>
-                    </>
-                ) : (
-                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-primary font-bold">
-                        S
+            <div className="relative profile-dropdown-container">
+                <button
+                    onClick={() => setIsProfileOpen(!isProfileOpen)}
+                    className="group flex h-10 w-10 items-center justify-center rounded-full bg-primary text-white font-bold transition-all hover:ring-4 hover:ring-primary/20 active:opacity-90 shadow-md border-2 border-white"
+                >
+                    {avatarLetter}
+                </button>
+
+                {isProfileOpen && (
+                    <div className="absolute right-0 mt-3 w-64 origin-top-right rounded-2xl bg-white py-2 shadow-2xl ring-1 ring-black/5 focus:outline-none z-[60] border border-slate-100 animate-in fade-in zoom-in slide-in-from-top-2 duration-200">
+                        {/* User Header */}
+                        <div className="px-4 py-3 border-b border-slate-50 mb-2 bg-slate-50/50 rounded-t-2xl">
+                            <p className="text-sm font-bold text-slate-900 truncate">{userName}</p>
+                            <p className="text-xs text-slate-500 truncate">{userEmail}</p>
+                            <div className="mt-2 inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
+                                {isInstructorPage ? 'Instructor' : 'Student'}
+                            </div>
+                        </div>
+
+                        {/* Links */}
+                        <div className="px-1">
+                            {profileLinks.map((link, index) => (
+                                <Link
+                                    key={index}
+                                    href={link.href}
+                                    onClick={() => setIsProfileOpen(false)}
+                                    className={`flex items-center gap-3 px-3 py-2.5 text-sm font-semibold transition-all rounded-xl mx-1 ${link.className || 'text-slate-600 hover:bg-slate-50 hover:text-primary'
+                                        }`}
+                                >
+                                    <div className={`p-1.5 rounded-lg ${link.className ? 'bg-red-50' : 'bg-slate-100 group-hover:bg-primary/10'}`}>
+                                        <link.icon className="h-4 w-4" />
+                                    </div>
+                                    {link.label}
+                                </Link>
+                            ))}
+                        </div>
                     </div>
                 )}
             </div>
@@ -223,32 +279,53 @@ export function Navbar() {
                             </Link>
                         ))}
                     </div>
-                    {!isInstructorPage && (
-                        <div className="border-t border-gray-200 pb-3 pt-4">
-                            <div className="space-y-1 px-2">
-                                {isMounted && userRole === 'guest' ? (
-                                    <>
-                                        <Link
-                                            href="/login"
-                                            className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
-                                        >
-                                            Log in
-                                        </Link>
-                                        <Link
-                                            href="/signup"
-                                            className="block rounded-md bg-primary px-3 py-2 text-base font-medium text-white hover:bg-primary-hover"
-                                        >
-                                            Sign up
-                                        </Link>
-                                    </>
-                                ) : isMounted && (
-                                    <div className="px-3 py-2 text-base font-medium text-gray-700">
-                                        Logged in as Student
+                    <div className="border-t border-gray-200 pb-3 pt-4">
+                        <div className="space-y-1 px-2">
+                            {isMounted && userRole === 'guest' && !isInstructorPage ? (
+                                <>
+                                    <Link
+                                        href="/login"
+                                        className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+                                    >
+                                        Log in
+                                    </Link>
+                                    <Link
+                                        href="/signup"
+                                        className="block rounded-md bg-primary px-3 py-2 text-base font-medium text-white hover:bg-primary-hover"
+                                    >
+                                        Sign up
+                                    </Link>
+                                </>
+                            ) : isMounted && (
+                                <>
+                                    <div className="px-3 py-2 text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                                        {isInstructorPage ? 'Instructor' : 'Student'} Account
                                     </div>
-                                )}
-                            </div>
+                                    <Link
+                                        href={isInstructorPage ? '/instructor/profile/edit' : '/dashboard/profile/edit'}
+                                        onClick={() => setIsMenuOpen(false)}
+                                        className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+                                    >
+                                        <div className="flex items-center gap-2">
+                                            <LuUser className="h-5 w-5" />
+                                            {isInstructorPage ? 'Edit Profile' : 'Edit Profile'}
+                                        </div>
+                                    </Link>
+
+                                    <Link
+                                        href="/login"
+                                        onClick={() => setIsMenuOpen(false)}
+                                        className="block rounded-md px-3 py-2 text-base font-medium text-red-600 hover:bg-red-50 hover:text-red-700"
+                                    >
+                                        <div className="flex items-center gap-2">
+                                            <LuLogOut className="h-5 w-5" />
+                                            Sign Out
+                                        </div>
+                                    </Link>
+                                </>
+                            )}
                         </div>
-                    )}
+                    </div>
                 </div>
             )}
         </nav>
