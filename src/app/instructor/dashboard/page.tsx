@@ -170,22 +170,7 @@ export default function InstructorDashboard() {
                                         </div>
                                     </div>
 
-                                    <div className="mt-6 flex flex-col gap-3">
-                                        <Link
-                                            href="/instructor/profile/edit"
-                                            className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-2.5 font-semibold text-slate-700 transition-all hover:bg-slate-50 hover:border-slate-300"
-                                        >
-                                            <LuSettings className="h-4 w-4" />
-                                            Edit Profile
-                                        </Link>
-                                        <Link
-                                            href="/login"
-                                            className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-50 py-2.5 font-semibold text-slate-600 transition-all hover:bg-slate-100 hover:text-slate-900"
-                                        >
-                                            <LuLogOut className="h-4 w-4" />
-                                            Sign Out
-                                        </Link>
-                                    </div>
+
                                 </div>
                             </div>
 
