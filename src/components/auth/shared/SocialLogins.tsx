@@ -20,7 +20,7 @@ export default function SocialLogins({ redirectTo = '/' }: SocialLoginsProps) {
             setIsLoadingGoogle(true);
             setError(null);
 
-            const { error } = await supabase.auth.signInWithOAuth({
+            const { data, error } = await supabase.auth.signInWithOAuth({
                 provider: 'google',
                 options: {
                     redirectTo: `${window.location.origin}/auth/callback?next=${redirectTo}`,
@@ -32,10 +32,22 @@ export default function SocialLogins({ redirectTo = '/' }: SocialLoginsProps) {
             });
 
             if (error) {
+                console.error('Google OAuth error:', error);
                 setError(error.message);
+                setIsLoadingGoogle(false);
+                return;
+            }
+
+            // With @supabase/ssr, we need to manually redirect
+            if (data?.url) {
+                console.log('Redirecting to Google OAuth:', data.url);
+                window.location.href = data.url;
+            } else {
+                setError('Failed to get Google OAuth URL');
                 setIsLoadingGoogle(false);
             }
         } catch (err) {
+            console.error('Google sign-in exception:', err);
             setError('An unexpected error occurred');
             setIsLoadingGoogle(false);
         }
@@ -45,19 +57,52 @@ export default function SocialLogins({ redirectTo = '/' }: SocialLoginsProps) {
         try {
             setIsLoadingMicrosoft(true);
             setError(null);
+            console.log('Starting Microsoft OAuth...');
 
-            const { error } = await supabase.auth.signInWithOAuth({
+            const { data, error } = await supabase.auth.signInWithOAuth({
                 provider: 'azure',
                 options: {
                     redirectTo: `${window.location.origin}/auth/callback?next=${redirectTo}`,
+                    scopes: 'email',
+                    skipBrowserRedirect: false,
                 },
             });
 
+            console.log('Microsoft OAuth response:', { data, error });
+
             if (error) {
+                console.error('Microsoft OAuth error:', error);
                 setError(error.message);
+                setIsLoadingMicrosoft(false);
+                return;
+            }
+
+            // With @supabase/ssr, we need to manually redirect
+            // The URL should now be clean and not have malformed ttps://
+            if (data?.url) {
+                let redirectUrl = data.url;
+                console.log('Original redirect URL:', redirectUrl);
+                
+                // Fix malformed URLs if Supabase returns ttps:// instead of https://
+                if (redirectUrl.includes('ttps://') && !redirectUrl.startsWith('https://')) {
+                    // Find and fix the malformed part
+                    redirectUrl = redirectUrl.replace(/([^h])ttps:\/\//g, '$1https://');
+                    console.warn('Fixed malformed URL in response:', redirectUrl);
+                }
+                
+                console.log('Redirecting to Microsoft OAuth:', redirectUrl);
+                
+                // Use a timeout to ensure state is saved before redirect
+                setTimeout(() => {
+                    window.location.href = redirectUrl;
+                }, 100);
+            } else {
+                console.error('No URL returned from Microsoft OAuth');
+                setError('Failed to get Microsoft OAuth URL. Please check your Supabase Azure provider configuration.');
                 setIsLoadingMicrosoft(false);
             }
         } catch (err) {
+            console.error('Microsoft sign-in exception:', err);
             setError('An unexpected error occurred');
             setIsLoadingMicrosoft(false);
         }

@@ -1,15 +1,24 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import AuthLayout from '@/components/auth/shared/AuthLayout';
 import SocialLogins from '@/components/auth/shared/SocialLogins';
 import AuthInput from '@/components/auth/shared/AuthInput';
 
 export default function LoginView() {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const [isLoading, setIsLoading] = useState(false);
+    const [oauthError, setOauthError] = useState<string | null>(null);
+
+    useEffect(() => {
+        const error = searchParams.get('error');
+        if (error) {
+            setOauthError(decodeURIComponent(error));
+        }
+    }, [searchParams]);
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -39,6 +48,12 @@ export default function LoginView() {
             leftTitle="Welcome Back!"
             leftSubtitle="Continue your learning journey where you left off."
         >
+            {oauthError && (
+                <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">
+                    OAuth Error: {oauthError}
+                </div>
+            )}
+            
             <SocialLogins />
 
             <div className="relative mb-8 text-center text-sm font-medium after:absolute after:inset-x-0 after:top-1/2 after:-z-10 after:h-px after:bg-slate-200">
