@@ -4,38 +4,72 @@ import { createClient } from '@/utils/supabase/server'
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
+  const error_code = searchParams.get('error')
+  const error_description = searchParams.get('error_description')
   // if "next" is in param, use it as the redirect URL
   const next = searchParams.get('next') ?? '/'
 
+  // Handle OAuth provider errors (user cancelled, etc.)
+  if (error_code) {
+    console.error('OAuth error:', error_code, error_description)
+    const loginUrl = new URL('/login', origin)
+    loginUrl.searchParams.set('error', error_description || 'Authentication failed')
+    return NextResponse.redirect(loginUrl)
+  }
+
   if (code) {
-    const supabase = await createClient()
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
+    try {
+      const supabase = await createClient()
+      const { data: sessionData, error } = await supabase.auth.exchangeCodeForSession(code)
 
-    if (!error) {
-      const { data: { user } } = await supabase.auth.getUser()
-
-      // Check if user has a role
-      const role = user?.user_metadata?.role
-
-      if (!role) {
-        // User has no role, redirect to role selection
-        return NextResponse.redirect(`${origin}/auth/role-selection`)
+      if (error) {
+        console.error('Session exchange error:', error.message, error)
+        
+        // Check if it's a PKCE error
+        if (error.message.includes('code_verifier') || error.message.includes('exchange external code')) {
+          const loginUrl = new URL('/login', origin)
+          loginUrl.searchParams.set('error', 'Authentication failed. Please try again.')
+          return NextResponse.redirect(loginUrl)
+        }
+        
+        const loginUrl = new URL('/login', origin)
+        loginUrl.searchParams.set('error', error.message || 'Failed to complete authentication')
+        return NextResponse.redirect(loginUrl)
       }
 
-      const forwardedHost = request.headers.get('x-forwarded-host') // original origin before load balancer
-      const isLocalEnv = process.env.NODE_ENV === 'development'
+      if (!error && sessionData) {
+        const { data: { user } } = await supabase.auth.getUser()
 
-      if (isLocalEnv) {
-        // we can be sure that there is no load balancer in between, so no need to watch for X-Forwarded-Host
-        return NextResponse.redirect(`${origin}${next}`)
-      } else if (forwardedHost) {
-        return NextResponse.redirect(`https://${forwardedHost}${next}`)
-      } else {
-        return NextResponse.redirect(`${origin}${next}`)
+        // Check if user has a role
+        const role = user?.user_metadata?.role
+
+        if (!role) {
+          // User has no role, redirect to role selection
+          return NextResponse.redirect(`${origin}/auth/role-selection`)
+        }
+
+        const forwardedHost = request.headers.get('x-forwarded-host') // original origin before load balancer
+        const isLocalEnv = process.env.NODE_ENV === 'development'
+
+        if (isLocalEnv) {
+          // we can be sure that there is no load balancer in between, so no need to watch for X-Forwarded-Host
+          return NextResponse.redirect(`${origin}${next}`)
+        } else if (forwardedHost) {
+          return NextResponse.redirect(`https://${forwardedHost}${next}`)
+        } else {
+          return NextResponse.redirect(`${origin}${next}`)
+        }
       }
+    } catch (err) {
+      console.error('Unexpected error during code exchange:', err)
+      const loginUrl = new URL('/login', origin)
+      loginUrl.searchParams.set('error', 'Authentication failed. Please try again.')
+      return NextResponse.redirect(loginUrl)
     }
   }
 
-  // return the user to an error page with instructions
-  return NextResponse.redirect(`${origin}/auth/auth-code-error`)
+  // No code provided - redirect to login with error
+  const loginUrl = new URL('/login', origin)
+  loginUrl.searchParams.set('error', 'No authentication code received')
+  return NextResponse.redirect(loginUrl)
 }
