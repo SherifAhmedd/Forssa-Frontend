@@ -159,7 +159,7 @@ export function Navbar() {
                 { label: 'Sign Out', href: '/login', icon: LuLogOut, className: 'text-red-600 hover:bg-red-50' },
             ]
             : [
-                { label: 'Edit Profile', href: '/dashboard/profile/edit', icon: LuUser },
+                { label: 'Edit Profile', href: '/student/profile/edit', icon: LuUser },
                 { label: 'Sign Out', href: '/login', icon: LuLogOut, className: 'text-red-600 hover:bg-red-50' },
             ];
 
@@ -302,7 +302,7 @@ export function Navbar() {
                                         {isInstructorPage ? 'Instructor' : 'Student'} Account
                                     </div>
                                     <Link
-                                        href={isInstructorPage ? '/instructor/profile/edit' : '/dashboard/profile/edit'}
+                                        href={isInstructorPage ? '/instructor/profile/edit' : '/student/profile/edit'}
                                         onClick={() => setIsMenuOpen(false)}
                                         className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
                                     >

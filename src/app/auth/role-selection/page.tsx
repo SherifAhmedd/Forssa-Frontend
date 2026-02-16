@@ -67,7 +67,7 @@ export default function RoleSelectionPage() {
             if (selectedRole === 'instructor') {
                 router.push('/instructor/dashboard');
             } else {
-                router.push('/dashboard'); // Student dashboard
+                router.push('/student/dashboard'); // Student dashboard
             }
 
         } catch (error) {
