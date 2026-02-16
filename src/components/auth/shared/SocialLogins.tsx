@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { FcGoogle } from 'react-icons/fc';
 import { FaMicrosoft } from 'react-icons/fa';
-import { signInWithGoogle, signInWithMicrosoft } from '@/lib/Supabase';
+import { createClient } from '@/utils/supabase/client';
 
 interface SocialLoginsProps {
     redirectTo?: string;
@@ -13,18 +13,28 @@ export default function SocialLogins({ redirectTo = '/' }: SocialLoginsProps) {
     const [isLoadingGoogle, setIsLoadingGoogle] = useState(false);
     const [isLoadingMicrosoft, setIsLoadingMicrosoft] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const supabase = createClient();
 
     const handleGoogleSignIn = async () => {
         try {
             setIsLoadingGoogle(true);
             setError(null);
-            const { error } = await signInWithGoogle(redirectTo);
-            
+
+            const { error } = await supabase.auth.signInWithOAuth({
+                provider: 'google',
+                options: {
+                    redirectTo: `${window.location.origin}/auth/callback?next=${redirectTo}`,
+                    queryParams: {
+                        access_type: 'offline',
+                        prompt: 'consent',
+                    },
+                },
+            });
+
             if (error) {
                 setError(error.message);
                 setIsLoadingGoogle(false);
             }
-            // Note: If successful, user will be redirected to Google's OAuth page
         } catch (err) {
             setError('An unexpected error occurred');
             setIsLoadingGoogle(false);
@@ -35,13 +45,18 @@ export default function SocialLogins({ redirectTo = '/' }: SocialLoginsProps) {
         try {
             setIsLoadingMicrosoft(true);
             setError(null);
-            const { error } = await signInWithMicrosoft(redirectTo);
-            
+
+            const { error } = await supabase.auth.signInWithOAuth({
+                provider: 'azure',
+                options: {
+                    redirectTo: `${window.location.origin}/auth/callback?next=${redirectTo}`,
+                },
+            });
+
             if (error) {
                 setError(error.message);
                 setIsLoadingMicrosoft(false);
             }
-            // Note: If successful, user will be redirected to Microsoft's OAuth page
         } catch (err) {
             setError('An unexpected error occurred');
             setIsLoadingMicrosoft(false);
