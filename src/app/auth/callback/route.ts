@@ -8,6 +8,7 @@ export async function GET(request: Request) {
   const error_description = searchParams.get('error_description')
   // if "next" is in param, use it as the redirect URL
   const next = searchParams.get('next') ?? '/'
+  const type = searchParams.get('type') // recovery, signup, etc.
 
   // Handle OAuth provider errors (user cancelled, etc.)
   if (error_code) {
@@ -75,6 +76,10 @@ export async function GET(request: Request) {
         if (!role) {
           // User has no role, redirect to role selection
           return NextResponse.redirect(`${origin}/auth/role-selection`)
+        }
+
+        if (type === 'recovery' || next.startsWith('/reset-password')) {
+          return NextResponse.redirect(`${origin}/reset-password`)
         }
 
         const forwardedHost = request.headers.get('x-forwarded-host') // original origin before load balancer
