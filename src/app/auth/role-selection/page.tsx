@@ -63,6 +63,24 @@ export default function RoleSelectionPage() {
             // Force session refresh to update the JWT with new metadata
             await supabase.auth.refreshSession();
 
+            // Sync role with .NET Backend using dedicated endpoint
+            try {
+                const { data: { session } } = await supabase.auth.getSession();
+                if (session?.access_token) {
+                    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+                    await fetch(`${apiUrl}/api/Users/me/role`, {
+                        method: 'PUT',
+                        headers: {
+                            'Authorization': `Bearer ${session.access_token}`,
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({ role: selectedRole }),
+                    });
+                }
+            } catch (e) {
+                console.error('Backend role sync failed:', e);
+            }
+
             // Redirect based on role
             if (selectedRole === 'instructor') {
                 router.push('/instructor/dashboard');

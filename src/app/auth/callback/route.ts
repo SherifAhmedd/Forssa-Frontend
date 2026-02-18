@@ -24,14 +24,14 @@ export async function GET(request: Request) {
 
       if (error) {
         console.error('Session exchange error:', error.message, error)
-        
+
         // Check if it's a PKCE error
         if (error.message.includes('code_verifier') || error.message.includes('exchange external code')) {
           const loginUrl = new URL('/login', origin)
           loginUrl.searchParams.set('error', 'Authentication failed. Please try again.')
           return NextResponse.redirect(loginUrl)
         }
-        
+
         const loginUrl = new URL('/login', origin)
         loginUrl.searchParams.set('error', error.message || 'Failed to complete authentication')
         return NextResponse.redirect(loginUrl)
@@ -39,9 +39,38 @@ export async function GET(request: Request) {
 
       if (!error && sessionData) {
         const { data: { user } } = await supabase.auth.getUser()
-
-        // Check if user has a role
         const role = user?.user_metadata?.role
+
+        // --- NEW: Sync User with .NET Backend ---
+        try {
+          const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+          const accessToken = sessionData.session.access_token;
+
+          if (accessToken) {
+            console.log('Synchronizing user with backend with role:', role);
+            const syncUrl = role
+              ? `${apiUrl}/api/Users/me?role=${encodeURIComponent(role)}`
+              : `${apiUrl}/api/Users/me`;
+
+            const syncResponse = await fetch(syncUrl, {
+              method: 'GET',
+              headers: {
+                'Authorization': `Bearer ${accessToken}`,
+              },
+            });
+
+            if (!syncResponse.ok) {
+              const errorText = await syncResponse.text();
+              console.error('Backend sync failed:', syncResponse.status, errorText);
+            } else {
+              const syncedUser = await syncResponse.json();
+              console.log('Backend sync successful:', syncedUser);
+            }
+          }
+        } catch (syncErr) {
+          console.error('Error during backend synchronization:', syncErr);
+        }
+        // ------------------------------------------
 
         if (!role) {
           // User has no role, redirect to role selection
