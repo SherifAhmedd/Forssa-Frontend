@@ -2,8 +2,9 @@
 
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { LuGraduationCap, LuMenu, LuX, LuUser, LuSettings, LuLogOut } from 'react-icons/lu';
+import { createBrowserClient } from '@supabase/ssr';
 
 export function Navbar() {
     const [userRole, setUserRole] = useState<'guest' | 'student'>('guest');
@@ -12,6 +13,21 @@ export function Navbar() {
     const [isProfileOpen, setIsProfileOpen] = useState(false);
     const [activeSection, setActiveSection] = useState('home');
     const pathname = usePathname();
+    const router = useRouter();
+
+    const supabase = createBrowserClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    );
+
+    const handleSignOut = async () => {
+        setIsProfileOpen(false);
+        setIsMenuOpen(false);
+        await supabase.auth.signOut();
+        localStorage.removeItem('userRole');
+        router.push('/login');
+        router.refresh();
+    };
 
     const isInstructorPage = pathname.startsWith('/instructor');
 
@@ -156,11 +172,9 @@ export function Navbar() {
         const profileLinks = isInstructorPage
             ? [
                 { label: 'Edit Profile', href: '/instructor/profile/edit', icon: LuUser },
-                { label: 'Sign Out', href: '/login', icon: LuLogOut, className: 'text-red-600 hover:bg-red-50' },
             ]
             : [
                 { label: 'Edit Profile', href: '/student/profile/edit', icon: LuUser },
-                { label: 'Sign Out', href: '/login', icon: LuLogOut, className: 'text-red-600 hover:bg-red-50' },
             ];
 
         return (
@@ -190,15 +204,24 @@ export function Navbar() {
                                     key={index}
                                     href={link.href}
                                     onClick={() => setIsProfileOpen(false)}
-                                    className={`flex items-center gap-3 px-3 py-2.5 text-sm font-semibold transition-all rounded-xl mx-1 ${link.className || 'text-slate-600 hover:bg-slate-50 hover:text-primary'
-                                        }`}
+                                    className="flex items-center gap-3 px-3 py-2.5 text-sm font-semibold transition-all rounded-xl mx-1 text-slate-600 hover:bg-slate-50 hover:text-primary"
                                 >
-                                    <div className={`p-1.5 rounded-lg ${link.className ? 'bg-red-50' : 'bg-slate-100 group-hover:bg-primary/10'}`}>
+                                    <div className="p-1.5 rounded-lg bg-slate-100 group-hover:bg-primary/10">
                                         <link.icon className="h-4 w-4" />
                                     </div>
                                     {link.label}
                                 </Link>
                             ))}
+                            {/* Sign Out button — separate so it calls supabase.auth.signOut() */}
+                            <button
+                                onClick={handleSignOut}
+                                className="flex w-full items-center gap-3 px-3 py-2.5 text-sm font-semibold transition-all rounded-xl mx-1 text-red-600 hover:bg-red-50"
+                            >
+                                <div className="p-1.5 rounded-lg bg-red-50">
+                                    <LuLogOut className="h-4 w-4" />
+                                </div>
+                                Sign Out
+                            </button>
                         </div>
                     </div>
                 )}
@@ -312,16 +335,15 @@ export function Navbar() {
                                         </div>
                                     </Link>
 
-                                    <Link
-                                        href="/login"
-                                        onClick={() => setIsMenuOpen(false)}
-                                        className="block rounded-md px-3 py-2 text-base font-medium text-red-600 hover:bg-red-50 hover:text-red-700"
+                                    <button
+                                        onClick={handleSignOut}
+                                        className="flex w-full items-center rounded-md px-3 py-2 text-base font-medium text-red-600 hover:bg-red-50 hover:text-red-700"
                                     >
                                         <div className="flex items-center gap-2">
                                             <LuLogOut className="h-5 w-5" />
                                             Sign Out
                                         </div>
-                                    </Link>
+                                    </button>
                                 </>
                             )}
                         </div>
