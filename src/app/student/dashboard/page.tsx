@@ -76,7 +76,7 @@ export default function DashboardPage() {
                     {/* Continue Learning Grid */}
                     <div className="mb-8 flex items-center justify-between">
                         <h2 className="text-2xl font-bold text-secondary">Continue Learning</h2>
-                        <Link href="/courses" className="text-primary font-bold hover:text-primary-hover flex items-center gap-1 group">
+                        <Link href="/student/courses" className="text-primary font-bold hover:text-primary-hover flex items-center gap-1 group">
                             Browse More <LuArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                         </Link>
                     </div>

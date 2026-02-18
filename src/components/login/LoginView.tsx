@@ -6,36 +6,77 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import AuthLayout from '@/components/auth/shared/AuthLayout';
 import SocialLogins from '@/components/auth/shared/SocialLogins';
 import AuthInput from '@/components/auth/shared/AuthInput';
+import { createBrowserClient } from '@supabase/ssr';
 
 export default function LoginView() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const [isLoading, setIsLoading] = useState(false);
-    const [oauthError, setOauthError] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+
+    const supabase = createBrowserClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    );
 
     useEffect(() => {
-        const error = searchParams.get('error');
-        if (error) {
-            setOauthError(decodeURIComponent(error));
+        const oauthError = searchParams.get('error');
+        if (oauthError) {
+            setError(decodeURIComponent(oauthError));
         }
     }, [searchParams]);
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         setIsLoading(true);
+        setError(null);
 
         const formData = new FormData(e.currentTarget);
         const email = formData.get('email') as string;
+        const password = formData.get('password') as string;
 
-        // Simulate API call
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        const { data, error: signInError } = await supabase.auth.signInWithPassword({
+            email,
+            password,
+        });
 
-        // Simple logic for demonstration:
-        // If email contains "instructor", redirect to instructor dashboard
-        if (email.toLowerCase().includes('instructor')) {
-            router.push('/instructor/dashboard');
-        } else {
-            router.push('/');
+        if (signInError) {
+            setError(signInError.message);
+            setIsLoading(false);
+            return;
+        }
+
+        if (data.user) {
+            const role = data.user.user_metadata?.role;
+
+            // Sync with backend immediately after login to ensure user is in SQL DB
+            try {
+                const accessToken = data.session?.access_token;
+                if (accessToken) {
+                    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+                    const syncUrl = role
+                        ? `${apiUrl}/api/Users/me?role=${encodeURIComponent(role)}`
+                        : `${apiUrl}/api/Users/me`;
+
+                    await fetch(syncUrl, {
+                        method: 'GET',
+                        headers: {
+                            'Authorization': `Bearer ${accessToken}`,
+                        },
+                    });
+                }
+            } catch (syncErr) {
+                console.error('Initial sync failed:', syncErr);
+            }
+
+            // Redirect based on role
+            if (role === 'instructor') {
+                router.push('/instructor/dashboard');
+            } else if (role === 'student') {
+                router.push('/student/dashboard');
+            } else {
+                router.push('/auth/role-selection');
+            }
         }
 
         setIsLoading(false);
@@ -48,13 +89,13 @@ export default function LoginView() {
             leftTitle="Welcome Back!"
             leftSubtitle="Continue your learning journey where you left off."
         >
-            {oauthError && (
+            {error && (
                 <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">
-                    OAuth Error: {oauthError}
+                    {error}
                 </div>
             )}
-            
-            <SocialLogins />
+
+            <SocialLogins redirectTo="/student/dashboard" />
 
             <div className="relative mb-8 text-center text-sm font-medium after:absolute after:inset-x-0 after:top-1/2 after:-z-10 after:h-px after:bg-slate-200">
                 <span className="bg-white px-4 text-slate-400">or continue with email</span>
@@ -85,7 +126,7 @@ export default function LoginView() {
                         <input type="checkbox" className="h-4 w-4 rounded-md border-slate-300 text-primary focus:ring-primary cursor-pointer" />
                         <span className="text-sm font-medium text-slate-600 group-hover:text-slate-900 transition-colors">Remember me</span>
                     </label>
-                    <Link href="#" className="text-sm font-semibold text-primary hover:text-primary-hover transition-colors">
+                    <Link href="/forgot-password" title="Click to reset your password" className="text-sm font-semibold text-primary hover:text-primary-hover transition-colors">
                         Forgot password?
                     </Link>
                 </div>

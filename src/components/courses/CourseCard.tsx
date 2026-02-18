@@ -16,7 +16,7 @@ interface CourseCardProps {
 
 export function CourseCard({ id, title, author, category, level, tag, image }: CourseCardProps) {
     const pathname = usePathname() || '';
-    const prefix = pathname.startsWith('/student') ? '/student' : pathname.startsWith('/instructor') ? '/instructor' : '';
+    const prefix = pathname.startsWith('/instructor') ? '/instructor' : '/student';
 
     return (
         <Link
