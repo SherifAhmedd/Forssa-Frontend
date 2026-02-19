@@ -1,12 +1,27 @@
 'use client';
 
-import React from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { LuFlame, LuBookOpen, LuMedal, LuClock, LuTarget, LuArrowRight } from 'react-icons/lu';
 import { CourseCard } from '@/components/courses/CourseCard';
 import { courses } from '@/data/courses';
+import { createClient } from '@/utils/supabase/client';
 
 export default function DashboardPage() {
+    const [studentName, setStudentName] = useState('Student');
+    const supabase = createClient();
+
+    useEffect(() => {
+        const loadUser = async () => {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (user) {
+                setStudentName(user.user_metadata?.full_name || user.email?.split('@')[0] || 'Student');
+            }
+        };
+
+        loadUser();
+    }, [supabase.auth]);
+
     const stats = [
         { label: 'Study Streak', value: '12 days', icon: LuFlame, color: 'text-orange-500', bg: 'bg-orange-50', dots: true },
         { label: 'Courses', value: '3', icon: LuBookOpen, color: 'text-green-500', bg: 'bg-green-50' },
@@ -22,7 +37,7 @@ export default function DashboardPage() {
             <section className="bg-white py-10">
                 <div className="container mx-auto px-4 sm:px-6 lg:px-8">
                     <h1 className="text-4xl font-bold text-secondary">Dashboard</h1>
-                    <p className="text-slate-500 mt-1 text-lg">Welcome back, Student!</p>
+                    <p className="text-slate-500 mt-1 text-lg">Welcome back, {studentName}!</p>
                 </div>
             </section>
 

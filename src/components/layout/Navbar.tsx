@@ -8,6 +8,11 @@ import { createBrowserClient } from '@supabase/ssr';
 
 export function Navbar() {
     const [userRole, setUserRole] = useState<'guest' | 'student'>('guest');
+    const [accountInfo, setAccountInfo] = useState({
+        name: '',
+        email: '',
+        role: '',
+    });
     const [isMounted, setIsMounted] = useState(false);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -33,7 +38,7 @@ export function Navbar() {
 
     // Load role from localStorage on mount and sync with URL
     useEffect(() => {
-        const checkRole = () => {
+        const checkRole = async () => {
             const savedRole = localStorage.getItem('userRole') as 'guest' | 'student';
 
             // Priority 1: URL path (if it has /student, force student role)
@@ -53,6 +58,17 @@ export function Navbar() {
             // Priority 3: Fallback to localStorage for other pages
             else if (savedRole) {
                 setUserRole(savedRole);
+            }
+
+            const { data: { user } } = await supabase.auth.getUser();
+            if (user) {
+                setAccountInfo({
+                    name: user.user_metadata?.full_name || user.email?.split('@')[0] || '',
+                    email: user.email || '',
+                    role: user.user_metadata?.role || '',
+                });
+            } else {
+                setAccountInfo({ name: '', email: '', role: '' });
             }
         };
 
@@ -165,16 +181,21 @@ export function Navbar() {
             );
         }
 
-        const userName = isInstructorPage ? 'Sarah Wilson' : 'Student User';
-        const userEmail = isInstructorPage ? 'sarah.wilson@example.com' : 'student@example.com';
+        const userName = accountInfo.name || (isInstructorPage ? 'Instructor' : 'Student');
+        const userEmail = accountInfo.email;
         const avatarLetter = userName.charAt(0).toUpperCase();
+        const roleLabel = accountInfo.role
+            ? `${accountInfo.role.charAt(0).toUpperCase()}${accountInfo.role.slice(1)}`
+            : (isInstructorPage ? 'Instructor' : 'Student');
 
         const profileLinks = isInstructorPage
             ? [
-                { label: 'Edit Profile', href: '/instructor/profile/edit', icon: LuUser },
+                { label: 'Profile', href: '/instructor/profile/edit', icon: LuUser },
+                { label: 'Edit Profile', href: '/instructor/profile/edit', icon: LuSettings },
             ]
             : [
-                { label: 'Edit Profile', href: '/student/profile/edit', icon: LuUser },
+                { label: 'Profile', href: '/student/profile', icon: LuUser },
+                { label: 'Edit Profile', href: '/student/profile/edit', icon: LuSettings },
             ];
 
         return (
@@ -193,7 +214,7 @@ export function Navbar() {
                             <p className="text-sm font-bold text-slate-900 truncate">{userName}</p>
                             <p className="text-xs text-slate-500 truncate">{userEmail}</p>
                             <div className="mt-2 inline-flex items-center rounded-full bg-primary/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
-                                {isInstructorPage ? 'Instructor' : 'Student'}
+                                {roleLabel}
                             </div>
                         </div>
 
@@ -325,13 +346,23 @@ export function Navbar() {
                                         {isInstructorPage ? 'Instructor' : 'Student'} Account
                                     </div>
                                     <Link
-                                        href={isInstructorPage ? '/instructor/profile/edit' : '/student/profile/edit'}
+                                        href={isInstructorPage ? '/instructor/profile/edit' : '/student/profile'}
                                         onClick={() => setIsMenuOpen(false)}
                                         className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
                                     >
                                         <div className="flex items-center gap-2">
                                             <LuUser className="h-5 w-5" />
-                                            {isInstructorPage ? 'Edit Profile' : 'Edit Profile'}
+                                            Profile
+                                        </div>
+                                    </Link>
+                                    <Link
+                                        href={isInstructorPage ? '/instructor/profile/edit' : '/student/profile/edit'}
+                                        onClick={() => setIsMenuOpen(false)}
+                                        className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+                                    >
+                                        <div className="flex items-center gap-2">
+                                            <LuSettings className="h-5 w-5" />
+                                            Edit Profile
                                         </div>
                                     </Link>
 

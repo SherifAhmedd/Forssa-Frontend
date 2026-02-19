@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 interface CourseCardProps {
-    id: number;
+    id: number | string;
     title: string;
     author: string;
     category: string;
@@ -17,6 +17,7 @@ interface CourseCardProps {
 export function CourseCard({ id, title, author, category, level, tag, image }: CourseCardProps) {
     const pathname = usePathname() || '';
     const prefix = pathname.startsWith('/instructor') ? '/instructor' : '/student';
+    const isImageUrl = image.startsWith('http://') || image.startsWith('https://');
 
     return (
         <Link
@@ -24,7 +25,14 @@ export function CourseCard({ id, title, author, category, level, tag, image }: C
             className="group overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm transition-all hover:shadow-xl block"
         >
             {/* Card Image */}
-            <div className={`relative h-56 w-full overflow-hidden ${image}`}>
+            <div className={`relative h-56 w-full overflow-hidden ${isImageUrl ? 'bg-slate-100' : image}`}>
+                {isImageUrl && (
+                    <img
+                        src={image}
+                        alt={title}
+                        className="h-full w-full object-cover"
+                    />
+                )}
                 {/* Badges */}
                 <div className="absolute left-4 top-4">
                     <span className="rounded-md bg-primary px-2 py-1 text-[10px] font-bold uppercase text-white tracking-wider">

@@ -3,20 +3,81 @@
 import React, { useState } from 'react';
 import { LuSearch } from 'react-icons/lu';
 import { CourseCard } from './CourseCard';
-import { courses as initialCourses, categories, levels } from '@/data/courses';
+import { categories, levels } from '@/data/courses';
+import { createClient } from '@/utils/supabase/client';
+
+interface CatalogCourse {
+    id: string;
+    title: string;
+    description: string;
+    category: string;
+    level: string;
+    image: string;
+}
 
 export function CourseCatalog() {
     const [selectedCategory, setSelectedCategory] = useState('all');
     const [selectedLevel, setSelectedLevel] = useState('All Levels');
     const [searchQuery, setSearchQuery] = useState('');
     const [userRole, setUserRole] = useState<'guest' | 'student'>('guest');
+    const [courses, setCourses] = useState<CatalogCourse[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
     React.useEffect(() => {
         const savedRole = localStorage.getItem('userRole') as 'guest' | 'student';
         if (savedRole) setUserRole(savedRole);
+
+        const loadCourses = async () => {
+            setIsLoading(true);
+            setError(null);
+            const supabase = createClient();
+
+            const { data, error: fetchError } = await supabase
+                .from('courses')
+                .select('id, title, description, category, level, thumbnail_url')
+                .order('created_at', { ascending: false });
+
+            if (fetchError) {
+                setError(fetchError.message);
+                setIsLoading(false);
+                return;
+            }
+
+            setCourses(
+                (data || []).map((course) => ({
+                    id: String(course.id),
+                    title: String(course.title || ''),
+                    description: String(course.description || ''),
+                    category: String(course.category || 'General'),
+                    level: String(course.level || 'All Levels'),
+                    image: course.thumbnail_url
+                        ? String(course.thumbnail_url)
+                        : 'bg-gradient-to-br from-secondary to-sky',
+                })),
+            );
+            setIsLoading(false);
+        };
+
+        loadCourses();
     }, []);
 
     const isStudent = userRole === 'student';
+
+    const filteredCourses = courses.filter((course) => {
+        const categoryMatches =
+            selectedCategory === 'all' ||
+            course.category.toLowerCase().includes(selectedCategory.replace('-', ' '));
+
+        const levelMatches = selectedLevel === 'All Levels' || course.level === selectedLevel;
+
+        const searchMatches =
+            course.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            course.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            course.category.toLowerCase().includes(searchQuery.toLowerCase());
+
+        return categoryMatches && levelMatches && searchMatches;
+    });
 
     return (
         <div className="flex flex-col min-h-screen bg-white">
@@ -92,15 +153,44 @@ export function CourseCatalog() {
                     </div>
 
                     <div className="mb-8 flex items-center justify-between border-b border-gray-100 pb-4">
-                        <span className="text-sm font-medium text-slate-500">6 courses found</span>
+                        <span className="text-sm font-medium text-slate-500">{filteredCourses.length} courses found</span>
                     </div>
 
                     {/* Course Grid */}
-                    <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
-                        {initialCourses.map((course) => (
-                            <CourseCard key={course.id} {...course} />
-                        ))}
-                    </div>
+                    {isLoading && (
+                        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm font-medium text-slate-500">
+                            Loading courses...
+                        </div>
+                    )}
+
+                    {!isLoading && error && (
+                        <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm font-medium text-red-700">
+                            {error}
+                        </div>
+                    )}
+
+                    {!isLoading && !error && filteredCourses.length === 0 && (
+                        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-slate-500">
+                            No courses found.
+                        </div>
+                    )}
+
+                    {!isLoading && !error && filteredCourses.length > 0 && (
+                        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
+                            {filteredCourses.map((course) => (
+                                <CourseCard
+                                    key={course.id}
+                                    id={course.id}
+                                    title={course.title}
+                                    author="Forssa Instructor"
+                                    category={course.category}
+                                    level={course.level}
+                                    tag="FREE"
+                                    image={course.image}
+                                />
+                            ))}
+                        </div>
+                    )}
                 </div>
             </section>
         </div>

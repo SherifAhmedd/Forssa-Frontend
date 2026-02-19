@@ -1,16 +1,19 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
     LuImage, LuSave, LuUpload, LuDollarSign, LuBookOpen, LuTag, LuType,
     LuX, LuPlus, LuTrash, LuVideo, LuGripVertical, LuMonitor, LuChevronDown, LuChevronUp, LuFileVideo
 } from 'react-icons/lu';
 import Link from 'next/link';
+import { createClient } from '@/utils/supabase/client';
 
 interface Lesson {
     id: string;
     title: string;
     videoName: string | null;
+    videoFile: File | null;
 }
 
 interface Module {
@@ -22,6 +25,9 @@ interface Module {
 
 export default function CreateCoursePage() {
     const [isLoading, setIsLoading] = useState(false);
+    const [message, setMessage] = useState<string | null>(null);
+    const router = useRouter();
+    const supabase = createClient();
 
     // Form state
     const [formData, setFormData] = useState({
@@ -39,7 +45,7 @@ export default function CreateCoursePage() {
             id: 'mod-1',
             title: 'Introduction',
             lessons: [
-                { id: 'les-1', title: 'Course Overview', videoName: null }
+                { id: 'les-1', title: 'Course Overview', videoName: null, videoFile: null }
             ],
             isOpen: true
         }
@@ -79,7 +85,8 @@ export default function CreateCoursePage() {
         const newLesson: Lesson = {
             id: `les-${Date.now()}`,
             title: 'New Lesson',
-            videoName: null
+            videoName: null,
+            videoFile: null,
         };
         setModules(modules.map(m =>
             m.id === moduleId ? { ...m, lessons: [...m.lessons, newLesson], isOpen: true } : m
@@ -106,26 +113,119 @@ export default function CreateCoursePage() {
 
     const handleVideoUpload = (moduleId: string, lessonId: string, e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
-            const fileName = e.target.files[0].name;
+            const file = e.target.files[0];
+            const fileName = file.name;
             setModules(modules.map(m =>
                 m.id === moduleId ? {
                     ...m,
-                    lessons: m.lessons.map(l => l.id === lessonId ? { ...l, videoName: fileName } : l)
+                    lessons: m.lessons.map(l => l.id === lessonId ? { ...l, videoName: fileName, videoFile: file } : l)
                 } : m
             ));
         }
     };
 
+    const uploadLessonVideo = async (file: File, userId: string, courseId: string, modulePosition: number, lessonPosition: number) => {
+        const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+        const path = `${userId}/${courseId}/module-${modulePosition}/lesson-${lessonPosition}-${Date.now()}-${safeName}`;
+
+        const { error: uploadError } = await supabase.storage
+            .from('course-videos')
+            .upload(path, file, { upsert: false });
+
+        if (uploadError) {
+            throw new Error(uploadError.message);
+        }
+
+        const { data } = supabase.storage.from('course-videos').getPublicUrl(path);
+        return data.publicUrl;
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        setMessage(null);
         setIsLoading(true);
 
-        // Simulate API call
-        console.log({ ...formData, modules });
-        await new Promise(resolve => setTimeout(resolve, 1500));
+        try {
+            const { data: { user } } = await supabase.auth.getUser();
 
-        setIsLoading(false);
-        alert("Course created successfully!");
+            if (!user) {
+                router.push('/login');
+                return;
+            }
+
+            const { data: course, error } = await supabase
+                .from('courses')
+                .insert([{
+                    title: formData.title,
+                    description: formData.description,
+                    category: formData.category,
+                    level: formData.level,
+                    price: formData.price ? Number(formData.price) : 0,
+                    instructor_id: user.id,
+                }])
+                .select()
+                .single();
+
+            if (error || !course) {
+                throw new Error(error?.message || 'Failed to create course.');
+            }
+
+            for (let moduleIndex = 0; moduleIndex < modules.length; moduleIndex += 1) {
+                const moduleItem = modules[moduleIndex];
+                const { data: module, error: moduleError } = await supabase
+                    .from('modules')
+                    .insert([{
+                        course_id: course.id,
+                        title: moduleItem.title || `Module ${moduleIndex + 1}`,
+                        position: moduleIndex + 1,
+                    }])
+                    .select()
+                    .single();
+
+                if (moduleError || !module) {
+                    throw new Error(moduleError?.message || 'Failed to create module.');
+                }
+
+                for (let lessonIndex = 0; lessonIndex < moduleItem.lessons.length; lessonIndex += 1) {
+                    const lessonItem = moduleItem.lessons[lessonIndex];
+
+                    let uploadedVideoUrl: string | null = null;
+                    if (lessonItem.videoFile) {
+                        uploadedVideoUrl = await uploadLessonVideo(
+                            lessonItem.videoFile,
+                            user.id,
+                            String(course.id),
+                            moduleIndex + 1,
+                            lessonIndex + 1,
+                        );
+                    }
+
+                    const { error: lessonError } = await supabase
+                        .from('lessons')
+                        .insert([{
+                            module_id: module.id,
+                            title: lessonItem.title || `Lesson ${lessonIndex + 1}`,
+                            video_url: uploadedVideoUrl,
+                            position: lessonIndex + 1,
+                        }]);
+
+                    if (lessonError) {
+                        throw new Error(lessonError.message);
+                    }
+                }
+            }
+
+            setMessage('Course created successfully!');
+            setTimeout(() => {
+                router.push('/instructor/dashboard');
+                router.refresh();
+            }, 800);
+        } catch (submitError) {
+            const errorMessage = submitError instanceof Error ? submitError.message : 'Failed to create course.';
+            setMessage(errorMessage);
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     const categories = [
@@ -149,6 +249,12 @@ export default function CreateCoursePage() {
                     </div>
 
                     <form onSubmit={handleSubmit} className="space-y-8">
+                        {message && (
+                            <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700">
+                                {message}
+                            </div>
+                        )}
+
                         {/* 1. Basic Information */}
                         <div className="rounded-3xl bg-white p-8 shadow-sm border border-slate-100">
                             <h2 className="mb-6 flex items-center gap-2 text-xl font-bold text-slate-900">
