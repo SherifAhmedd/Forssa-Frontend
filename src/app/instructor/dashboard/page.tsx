@@ -1,57 +1,90 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { LuBookOpen, LuUsers, LuClock, LuStar, LuTrendingUp, LuSettings, LuLogOut, LuPlus } from 'react-icons/lu';
+import { createClient } from '@/utils/supabase/client';
+
+const DEFAULT_AVATAR = 'https://ui-avatars.com/api/?name=Instructor&background=EEF2FF&color=312E81';
 
 export default function InstructorDashboard() {
-    // Mock Data
-    const instructor = {
-        name: "Dr. Sarah Wilson",
-        role: "Senior Instructor",
-        avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?ixlib=rb-1.2.1&auto=format&fit=crop&w=256&q=80",
-        bio: "passionate about teaching web development and cloud computing. I have over 10 years of industry experience and love helping others learn.",
+    const [totalCoursesCount, setTotalCoursesCount] = useState(0);
+    const [myCourses, setMyCourses] = useState<Array<{
+        id: string;
+        title: string;
+        category: string;
+        status: string;
+        image: string;
+    }>>([]);
+    const [instructor, setInstructor] = useState({
+        name: 'Instructor',
+        role: 'Instructor',
+        avatar: DEFAULT_AVATAR,
+        bio: '',
         stats: {
             followers: 1250,
             following: 45,
             courses: 8,
             students: 15420
         }
-    };
+    });
+    const supabase = createClient();
+
+    useEffect(() => {
+        const loadInstructor = async () => {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) return;
+
+            const metadata = user.user_metadata || {};
+            const role = metadata.role
+                ? `${String(metadata.role).charAt(0).toUpperCase()}${String(metadata.role).slice(1)}`
+                : 'Instructor';
+
+            setInstructor((prev) => ({
+                ...prev,
+                name: metadata.full_name || user.email?.split('@')[0] || 'Instructor',
+                role,
+                avatar: metadata.avatar_url || prev.avatar,
+                bio: metadata.bio || '',
+            }));
+
+            const { data: coursesData, error: coursesError } = await supabase
+                .from('courses')
+                .select('id, title, category, thumbnail_url')
+                .eq('instructor_id', user.id)
+                .order('created_at', { ascending: false })
+                .limit(3);
+
+            if (!coursesError) {
+                setMyCourses(
+                    (coursesData || []).map((course) => ({
+                        id: String(course.id),
+                        title: String(course.title || ''),
+                        category: String(course.category || 'General'),
+                        status: 'Active',
+                        image: course.thumbnail_url
+                            ? String(course.thumbnail_url)
+                            : 'https://images.unsplash.com/photo-1633356122544-f134324a6cee?ixlib=rb-1.2.1&auto=format&fit=crop&w=800&q=80',
+                    })),
+                );
+            }
+
+            const { count } = await supabase
+                .from('courses')
+                .select('*', { count: 'exact', head: true })
+                .eq('instructor_id', user.id);
+            setTotalCoursesCount(count || 0);
+        };
+
+        loadInstructor();
+    }, [supabase.auth]);
 
     const stats = [
         { label: "Total Students", value: "15,420", icon: LuUsers, color: "bg-blue-100 text-blue-600" },
-        { label: "Total Courses", value: "8", icon: LuBookOpen, color: "bg-purple-100 text-purple-600" },
+        { label: "Total Courses", value: String(totalCoursesCount), icon: LuBookOpen, color: "bg-purple-100 text-purple-600" },
         { label: "Total Reviews", value: "4.8", icon: LuStar, color: "bg-yellow-100 text-yellow-600" },
         { label: "Total Revenue", value: "$45,200", icon: LuTrendingUp, color: "bg-green-100 text-green-600" },
-    ];
-
-    const courses = [
-        {
-            id: 1,
-            title: "Advanced React Patterns",
-            students: 4500,
-            rating: 4.9,
-            status: "Active",
-            image: "https://images.unsplash.com/photo-1633356122544-f134324a6cee?ixlib=rb-1.2.1&auto=format&fit=crop&w=800&q=80"
-        },
-        {
-            id: 2,
-            title: "Node.js Microservices",
-            students: 3200,
-            rating: 4.8,
-            status: "Active",
-            image: "https://images.unsplash.com/photo-1618477247222-ac5913054e90?ixlib=rb-1.2.1&auto=format&fit=crop&w=800&q=80"
-        },
-        {
-            id: 3,
-            title: "AWS Cloud Essentials",
-            students: 2800,
-            rating: 4.7,
-            status: "Draft",
-            image: "https://images.unsplash.com/photo-1451187580459-43490279c0fa?ixlib=rb-1.2.1&auto=format&fit=crop&w=800&q=80"
-        }
     ];
 
     return (
@@ -73,7 +106,7 @@ export default function InstructorDashboard() {
                                 className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 font-bold text-white shadow-lg shadow-primary/20 transition-all hover:bg-primary-hover hover:scale-[1.02]"
                             >
                                 <LuPlus className="h-5 w-5" />
-                                <span>Create Course</span>
+                                <span>Create New Course</span>
                             </Link>
                         </div>
 
@@ -93,13 +126,18 @@ export default function InstructorDashboard() {
                         {/* Courses Section */}
                         <div className="rounded-3xl bg-white p-6 shadow-sm border border-slate-100">
                             <div className="mb-6 flex items-center justify-between">
-                                <h2 className="text-xl font-bold text-slate-900">Your Courses</h2>
+                                <h2 className="text-xl font-bold text-slate-900">My Courses</h2>
                                 <Link href="/instructor/courses" className="text-sm font-semibold text-primary hover:text-primary-hover">
                                     View All
                                 </Link>
                             </div>
                             <div className="space-y-4">
-                                {courses.map((course) => (
+                                {myCourses.length === 0 && (
+                                    <div className="rounded-xl border border-slate-100 p-4 text-sm font-medium text-slate-500">
+                                        No courses yet. Create your first course.
+                                    </div>
+                                )}
+                                {myCourses.map((course) => (
                                     <div key={course.id} className="flex items-center gap-4 rounded-xl border border-slate-100 p-4 transition-all hover:border-slate-200 hover:shadow-sm">
                                         <div className="h-16 w-24 flex-shrink-0 overflow-hidden rounded-lg bg-slate-100">
                                             <Image
@@ -113,14 +151,7 @@ export default function InstructorDashboard() {
                                         <div className="flex-1">
                                             <h3 className="font-semibold text-slate-900">{course.title}</h3>
                                             <div className="mt-1 flex items-center gap-3 text-sm text-slate-500">
-                                                <span className="flex items-center gap-1">
-                                                    <LuUsers className="h-4 w-4" />
-                                                    {course.students} students
-                                                </span>
-                                                <span className="flex items-center gap-1 text-yellow-500">
-                                                    <LuStar className="h-4 w-4 fill-current" />
-                                                    {course.rating}
-                                                </span>
+                                                <span>{course.category}</span>
                                             </div>
                                         </div>
                                         <div className={`rounded-full px-3 py-1 text-xs font-semibold ${course.status === 'Active'

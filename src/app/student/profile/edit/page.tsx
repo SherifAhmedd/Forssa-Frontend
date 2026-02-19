@@ -1,29 +1,75 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import { LuCamera, LuSave, LuLock, LuUser, LuMail, LuLinkedin, LuTwitter, LuFacebook, LuGlobe, LuLink } from 'react-icons/lu';
+import { createClient } from '@/utils/supabase/client';
+
+const DEFAULT_AVATAR = 'https://ui-avatars.com/api/?name=User&background=EEF2FF&color=312E81';
 
 export default function StudentEditProfilePage() {
     const [isLoading, setIsLoading] = useState(false);
+    const [isFetching, setIsFetching] = useState(true);
+    const [originalEmail, setOriginalEmail] = useState('');
+    const [message, setMessage] = useState<string | null>(null);
+    const router = useRouter();
+    const supabase = createClient();
 
-    // Mock student initial data
     const [formData, setFormData] = useState({
-        name: "Student User",
-        email: "student@example.com",
-        username: "student_user",
-        bio: "I'm a passionate student learning web development on Forssa!",
-        avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?ixlib=rb-1.2.1&auto=format&fit=crop&w=256&q=80",
-        currentPassword: "",
-        newPassword: "",
-        confirmPassword: "",
+        name: '',
+        email: '',
+        username: '',
+        bio: '',
+        avatar: DEFAULT_AVATAR,
+        currentPassword: '',
+        newPassword: '',
+        confirmPassword: '',
         socials: {
-            linkedin: "linkedin.com/in/student_user",
-            twitter: "twitter.com/student_user",
-            facebook: "facebook.com/student_user",
-            customLinks: [""]
+            linkedin: '',
+            twitter: '',
+            facebook: '',
+            customLinks: ['']
         }
     });
+
+    useEffect(() => {
+        const loadProfile = async () => {
+            setIsFetching(true);
+            const { data: { user } } = await supabase.auth.getUser();
+
+            if (!user) {
+                router.push('/login');
+                return;
+            }
+
+            const metadata = user.user_metadata || {};
+            const socials = metadata.socials || {};
+            const customLinks = Array.isArray(socials.customLinks) && socials.customLinks.length > 0
+                ? socials.customLinks
+                : [''];
+
+            setOriginalEmail(user.email || '');
+            setFormData((prev) => ({
+                ...prev,
+                name: metadata.full_name || '',
+                email: user.email || '',
+                username: metadata.username || '',
+                bio: metadata.bio || '',
+                avatar: metadata.avatar_url || prev.avatar,
+                socials: {
+                    linkedin: socials.linkedin || '',
+                    twitter: socials.twitter || '',
+                    facebook: socials.facebook || '',
+                    customLinks,
+                },
+            }));
+
+            setIsFetching(false);
+        };
+
+        loadProfile();
+    }, [router, supabase.auth]);
 
     const addCustomLink = () => {
         setFormData({
@@ -61,13 +107,41 @@ export default function StudentEditProfilePage() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        setMessage(null);
+
+        if (formData.newPassword && formData.newPassword !== formData.confirmPassword) {
+            setMessage('New password and confirm password do not match.');
+            return;
+        }
+
         setIsLoading(true);
 
-        // Simulate API call
-        await new Promise(resolve => setTimeout(resolve, 1500));
+        const { error } = await supabase.auth.updateUser({
+            email: formData.email !== originalEmail ? formData.email : undefined,
+            password: formData.newPassword || undefined,
+            data: {
+                full_name: formData.name,
+                username: formData.username,
+                bio: formData.bio,
+                avatar_url: formData.avatar,
+                socials: formData.socials,
+            },
+        });
 
         setIsLoading(false);
-        alert("Profile updated successfully!");
+
+        if (error) {
+            setMessage(error.message);
+            return;
+        }
+
+        setMessage('Profile updated successfully!');
+        setFormData((prev) => ({
+            ...prev,
+            currentPassword: '',
+            newPassword: '',
+            confirmPassword: '',
+        }));
     };
 
     return (
@@ -75,6 +149,18 @@ export default function StudentEditProfilePage() {
             <div className="container mx-auto px-4 sm:px-6 lg:px-8">
                 <div className="mx-auto max-w-4xl">
                     <h1 className="mb-8 text-3xl font-bold text-slate-900">Edit Profile</h1>
+
+                    {isFetching && (
+                        <div className="mb-4 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-600">
+                            Loading profile...
+                        </div>
+                    )}
+
+                    {message && (
+                        <div className="mb-4 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700">
+                            {message}
+                        </div>
+                    )}
 
                     <form onSubmit={handleSubmit} className="space-y-8">
                         {/* Basic Information */}
