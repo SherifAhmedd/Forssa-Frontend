@@ -59,24 +59,33 @@ export default function SignupView() {
                 const accessToken = data.session.access_token;
                 const apiUrl = process.env.NEXT_PUBLIC_API_URL;
                 const syncUrl = `${apiUrl}/api/Users/me?role=${encodeURIComponent(role)}`;
-
-                await fetch(syncUrl, {
+                console.log('Synchronizing new user with backend:', { email, role, syncUrl });
+                const syncResponse = await fetch(syncUrl, {
                     method: 'GET',
                     headers: {
                         'Authorization': `Bearer ${accessToken}`,
                     },
                 });
 
-                // Redirect immediately
+                if (!syncResponse.ok) {
+                    const errorText = await syncResponse.text();
+                    console.error('Auto-sync API failed:', syncResponse.status, errorText);
+                } else {
+                    console.log('Auto-sync API successful');
+                }
+
+                // Redirect immediately regardless of API sync success 
+                // (Trigger usually handles it anyway)
                 if (role === 'instructor') {
                     router.push('/instructor/dashboard');
                 } else {
                     router.push('/student/dashboard');
                 }
             } catch (syncErr) {
-                console.error('Auto-sync failed:', syncErr);
+                console.error('Critical auto-sync error:', syncErr);
                 router.push('/login?message=Account created. Please log in.');
             }
+
         } else {
             // If 'Confirm email' is ENABLED, show the success message
             setIsSuccess(true);
