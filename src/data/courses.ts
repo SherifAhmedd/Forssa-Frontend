@@ -16,6 +16,7 @@ export interface Course {
     image: string;
     description: string;
     modules: Module[];
+    instructorId?: string;
 }
 
 export interface Module {

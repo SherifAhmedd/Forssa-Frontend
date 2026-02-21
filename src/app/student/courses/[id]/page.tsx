@@ -6,6 +6,8 @@ import { CourseDetails } from '@/components/courses/CourseDetails';
 import { createClient } from '@/utils/supabase/client';
 import { Course } from '@/data/courses';
 
+const supabase = createClient();
+
 export default function CourseDetailedPage() {
     const params = useParams();
     const [course, setCourse] = useState<Course | null>(null);
@@ -15,7 +17,6 @@ export default function CourseDetailedPage() {
     useEffect(() => {
         const loadCourse = async () => {
             const courseId = String(params.id);
-            const supabase = createClient();
 
             const { data: courseData, error } = await supabase
                 .from('courses')
@@ -98,6 +99,7 @@ export default function CourseDetailedPage() {
                 image: 'bg-gradient-to-br from-secondary to-sky',
                 description: String(courseData.description || ''),
                 modules: mappedModules,
+                instructorId: (courseData as any).instructor_id || (courseData as any).Instructor_id || undefined,
             };
 
             setCourse(mappedCourse);

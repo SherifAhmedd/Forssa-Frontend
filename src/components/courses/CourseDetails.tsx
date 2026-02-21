@@ -20,47 +20,87 @@ export function CourseDetails({ course }: CourseDetailsProps) {
     const [isEnrolled, setIsEnrolled] = useState(false);
     const [isCheckingEnrollment, setIsCheckingEnrollment] = useState(true);
     const [isEnrolling, setIsEnrolling] = useState(false);
+    const [isInstructor, setIsInstructor] = useState(false);
     const router = useRouter();
     const supabase = createClient();
 
     useEffect(() => {
-        const checkEnrollment = async () => {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (!user) {
+        let isMounted = true;
+
+        const timeoutId = setTimeout(() => {
+            if (isMounted && isCheckingEnrollment) {
+                console.warn('Enrollment check timed out.');
                 setIsCheckingEnrollment(false);
+            }
+        }, 3000);
+
+        const checkStatus = async () => {
+            if (!course?.id) {
+                if (isMounted) setIsCheckingEnrollment(false);
                 return;
             }
 
-            // Get internal user id
-            const { data: userData } = await supabase
-                .from('Users')
-                .select('id')
-                .eq('SupabaseId', user.id)
-                .single();
+            try {
+                const { data: { user } } = await supabase.auth.getUser();
+                if (!user) {
+                    if (isMounted) setIsCheckingEnrollment(false);
+                    return;
+                }
 
-            if (!userData) {
-                setIsCheckingEnrollment(false);
-                return;
+                // 1. Get internal user data
+                const { data: userData } = await supabase
+                    .from('Users')
+                    .select('id, SupabaseId')
+                    .eq('SupabaseId', user.id)
+                    .maybeSingle();
+
+                // 2. Comprehensive Ownership Check
+                const authId = user.id.toLowerCase().trim();
+                const internalId = userData?.id?.toLowerCase().trim();
+
+                // Check every possible location for instructor ID
+                const rawInstructorId = course.instructorId || (course as any).instructor_id || '';
+                const creatorId = String(rawInstructorId).toLowerCase().trim();
+
+                const isOwner = creatorId !== '' && (creatorId === authId || (internalId && creatorId === internalId));
+
+                if (isOwner) {
+                    if (isMounted) {
+                        setIsInstructor(true);
+                        setIsEnrolled(true);
+                        setIsCheckingEnrollment(false);
+                    }
+                    return;
+                }
+
+                // 3. Enrollment Check for Students
+                if (userData?.id && userData.id !== "0") {
+                    const { data: enrollment } = await supabase
+                        .from('enrollments')
+                        .select('id')
+                        .eq('student_id', userData.id)
+                        .eq('course_id', String(course.id))
+                        .maybeSingle();
+
+                    if (enrollment && isMounted) {
+                        setIsEnrolled(true);
+                    }
+                }
+            } catch (err) {
+                console.error('Ownership check failed:', err);
+            } finally {
+                if (isMounted) setIsCheckingEnrollment(false);
+                clearTimeout(timeoutId);
             }
-
-            const { data: enrollment } = await supabase
-                .from('enrollments')
-                .select('id')
-                .eq('student_id', userData.id)
-                .eq('course_id', course.id)
-                .single();
-
-            if (enrollment) {
-                setIsEnrolled(true);
-            }
-            setIsCheckingEnrollment(false);
         };
 
-        checkEnrollment();
-    }, [course.id]);
+        checkStatus();
+        return () => { isMounted = false; clearTimeout(timeoutId); };
+    }, [course.id, course.instructorId, (course as any).instructor_id]);
 
     const handleEnroll = async () => {
-        if (isEnrolled) {
+        // Absolute bypass for instructor or already enrolled
+        if (isInstructor || isEnrolled) {
             router.push(`/student/courses/${course.id}/learn`);
             return;
         }
@@ -80,7 +120,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
             .eq('SupabaseId', user.id)
             .single();
 
-        if (!userData) {
+        if (!userData || !userData.id || userData.id === "0") {
             alert('User profile not found. Please try logging in again.');
             setIsEnrolling(false);
             return;
@@ -90,7 +130,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
             .from('enrollments')
             .insert({
                 student_id: userData.id,
-                course_id: course.id
+                course_id: String(course.id)
             });
 
         if (error) {
@@ -266,6 +306,8 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                         "Checking..."
                                     ) : isEnrolling ? (
                                         "Enrolling..."
+                                    ) : isInstructor ? (
+                                        "Check Course"
                                     ) : isEnrolled ? (
                                         "Go to Course"
                                     ) : (course.price ?? 0) === 0 ? (
