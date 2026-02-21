@@ -116,6 +116,7 @@ export default function StudentEditProfilePage() {
 
         setIsLoading(true);
 
+        const { data: { session } } = await supabase.auth.getSession();
         const { error } = await supabase.auth.updateUser({
             email: formData.email !== originalEmail ? formData.email : undefined,
             password: formData.newPassword || undefined,
@@ -127,6 +128,30 @@ export default function StudentEditProfilePage() {
                 socials: formData.socials,
             },
         });
+
+        if (!error && session?.access_token) {
+            try {
+                const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+                await fetch(`${apiUrl}/api/Users/profile`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${session.access_token}`
+                    },
+                    body: JSON.stringify({
+                        fullName: formData.name,
+                        username: formData.username,
+                        bio: formData.bio,
+                        avatarUrl: formData.avatar
+                    })
+                });
+
+                // Force a session refresh to get updated JWT claims in the browser
+                await supabase.auth.refreshSession();
+            } catch (err) {
+                console.error('Failed to sync with backend:', err);
+            }
+        }
 
         setIsLoading(false);
 

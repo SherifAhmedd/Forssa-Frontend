@@ -137,6 +137,25 @@ export default function CreateCoursePage() {
         }
 
         const { data } = supabase.storage.from('course-videos').getPublicUrl(path);
+        if (!data || !data.publicUrl) {
+            throw new Error('Failed to generate public URL for video.');
+        }
+        return data.publicUrl;
+    };
+
+    const uploadThumbnail = async (file: File, userId: string, courseId: string) => {
+        const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+        const path = `${userId}/${courseId}/thumbnail-${Date.now()}-${safeName}`;
+
+        const { error: uploadError } = await supabase.storage
+            .from('course-videos')
+            .upload(path, file, { upsert: false });
+
+        if (uploadError) {
+            throw new Error(`Thumbnail upload failed: ${uploadError.message}`);
+        }
+
+        const { data } = supabase.storage.from('course-videos').getPublicUrl(path);
         return data.publicUrl;
     };
 
@@ -153,13 +172,26 @@ export default function CreateCoursePage() {
                 return;
             }
 
+            const newCourseId = crypto.randomUUID();
+
+            // 1. Upload Thumbnail if exists
+            let thumbnailUrl = null;
+            if (formData.thumbnail) {
+                setMessage('Uploading course thumbnail...');
+                thumbnailUrl = await uploadThumbnail(formData.thumbnail, user.id, newCourseId);
+            }
+
+            // 2. Create Course Record
+            setMessage('Creating course record...');
             const { data: course, error } = await supabase
                 .from('courses')
                 .insert([{
+                    id: newCourseId,
                     title: formData.title,
                     description: formData.description,
                     category: formData.category,
                     level: formData.level,
+                    thumbnail_url: thumbnailUrl,
                     price: formData.price ? Number(formData.price) : 0,
                     instructor_id: user.id,
                 }])
@@ -167,15 +199,20 @@ export default function CreateCoursePage() {
                 .single();
 
             if (error || !course) {
-                throw new Error(error?.message || 'Failed to create course.');
+                throw new Error(error?.message || 'Failed to create course record.');
             }
 
+            // 3. Create Modules and Lessons
             for (let moduleIndex = 0; moduleIndex < modules.length; moduleIndex += 1) {
                 const moduleItem = modules[moduleIndex];
+                const newModuleId = crypto.randomUUID();
+
+                setMessage(`Creating Module ${moduleIndex + 1}: ${moduleItem.title}...`);
                 const { data: module, error: moduleError } = await supabase
                     .from('modules')
                     .insert([{
-                        course_id: course.id,
+                        id: newModuleId,
+                        course_id: newCourseId,
                         title: moduleItem.title || `Module ${moduleIndex + 1}`,
                         position: moduleIndex + 1,
                     }])
@@ -188,41 +225,49 @@ export default function CreateCoursePage() {
 
                 for (let lessonIndex = 0; lessonIndex < moduleItem.lessons.length; lessonIndex += 1) {
                     const lessonItem = moduleItem.lessons[lessonIndex];
+                    const newLessonId = crypto.randomUUID();
 
                     let uploadedVideoUrl: string | null = null;
                     if (lessonItem.videoFile) {
+                        setMessage(`Uploading video for Module ${moduleIndex + 1}, Lesson ${lessonIndex + 1}: ${lessonItem.title}...`);
+                        console.log(`Uploading video for lesson: ${lessonItem.title || 'Untitled'}`);
                         uploadedVideoUrl = await uploadLessonVideo(
                             lessonItem.videoFile,
                             user.id,
-                            String(course.id),
+                            String(newCourseId),
                             moduleIndex + 1,
                             lessonIndex + 1,
                         );
+                        console.log(`Video uploaded successfully. URL: ${uploadedVideoUrl}`);
                     }
 
+                    setMessage(`Saving Lesson ${lessonIndex + 1} data...`);
                     const { error: lessonError } = await supabase
                         .from('lessons')
                         .insert([{
-                            module_id: module.id,
+                            id: newLessonId,
+                            module_id: newModuleId,
                             title: lessonItem.title || `Lesson ${lessonIndex + 1}`,
                             video_url: uploadedVideoUrl,
                             position: lessonIndex + 1,
                         }]);
 
                     if (lessonError) {
+                        console.error('Error inserting lesson:', lessonError);
                         throw new Error(lessonError.message);
                     }
                 }
             }
 
-            setMessage('Course created successfully!');
+            setMessage('Success! Redirecting to dashboard...');
             setTimeout(() => {
                 router.push('/instructor/dashboard');
                 router.refresh();
             }, 800);
         } catch (submitError) {
+            console.error('Submit error:', submitError);
             const errorMessage = submitError instanceof Error ? submitError.message : 'Failed to create course.';
-            setMessage(errorMessage);
+            setMessage(`Error: ${errorMessage}`);
         } finally {
             setIsLoading(false);
         }

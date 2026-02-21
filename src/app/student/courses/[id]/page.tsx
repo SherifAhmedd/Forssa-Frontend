@@ -6,6 +6,8 @@ import { CourseDetails } from '@/components/courses/CourseDetails';
 import { createClient } from '@/utils/supabase/client';
 import { Course } from '@/data/courses';
 
+const supabase = createClient();
+
 export default function CourseDetailedPage() {
     const params = useParams();
     const [course, setCourse] = useState<Course | null>(null);
@@ -15,11 +17,10 @@ export default function CourseDetailedPage() {
     useEffect(() => {
         const loadCourse = async () => {
             const courseId = String(params.id);
-            const supabase = createClient();
 
             const { data: courseData, error } = await supabase
                 .from('courses')
-                .select('id, title, description, category, level, thumbnail_url')
+                .select('id, title, description, instructor_id, price')
                 .eq('id', courseId)
                 .single();
 
@@ -27,6 +28,33 @@ export default function CourseDetailedPage() {
                 setNotFoundState(true);
                 setLoading(false);
                 return;
+            }
+
+            // Fetch instructor details
+            let instructorInfo = {
+                fullName: 'Forssa Instructor',
+                bio: '',
+                avatarUrl: ''
+            };
+
+            if (courseData.instructor_id) {
+                const { data: userData } = await supabase
+                    .from('Users')
+                    .select('SupabaseId, FullName, Bio, AvatarUrl, Email')
+                    .eq('SupabaseId', courseData.instructor_id)
+                    .single();
+
+                if (userData) {
+                    // Use FullName if set, otherwise fall back to the part before @ in email
+                    const displayName = userData.FullName
+                        || (userData.Email ? userData.Email.split('@')[0] : null)
+                        || 'Forssa Instructor';
+                    instructorInfo = {
+                        fullName: displayName,
+                        bio: userData.Bio || '',
+                        avatarUrl: userData.AvatarUrl || ''
+                    };
+                }
             }
 
             const { data: modulesData } = await supabase
@@ -44,10 +72,10 @@ export default function CourseDetailedPage() {
                         .order('position', { ascending: true });
 
                     return {
-                        id: moduleIndex + 1,
+                        id: String(moduleRow.id),
                         title: String(moduleRow.title || `Module ${moduleIndex + 1}`),
                         lessons: (lessonsData || []).map((lessonRow, lessonIndex) => ({
-                            id: lessonIndex + 1,
+                            id: String(lessonRow.id),
                             title: String(lessonRow.title || `Lesson ${lessonIndex + 1}`),
                             duration: '00:00',
                         })),
@@ -56,17 +84,22 @@ export default function CourseDetailedPage() {
             );
 
             const mappedCourse: Course = {
-                id: 0,
+                id: String(courseData.id),
                 title: String(courseData.title || ''),
-                author: 'Forssa Instructor',
-                category: String(courseData.category || 'General'),
-                level: String(courseData.level || 'All Levels'),
-                tag: 'FREE',
-                image: courseData.thumbnail_url
-                    ? String(courseData.thumbnail_url)
-                    : 'bg-gradient-to-br from-secondary to-sky',
+                author: instructorInfo.fullName,
+                authorBio: instructorInfo.bio,
+                authorAvatar: instructorInfo.avatarUrl,
+                price: Number(courseData.price ?? 0),
+                rating: 4.8,
+                studentCount: 15420,
+                duration: '42h',
+                category: 'General',
+                level: 'All Levels',
+                tag: Number(courseData.price ?? 0) === 0 ? 'FREE' : 'PAID',
+                image: 'bg-gradient-to-br from-secondary to-sky',
                 description: String(courseData.description || ''),
                 modules: mappedModules,
+                instructorId: (courseData as any).instructor_id || (courseData as any).Instructor_id || undefined,
             };
 
             setCourse(mappedCourse);

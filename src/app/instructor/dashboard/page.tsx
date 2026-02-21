@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { LuBookOpen, LuUsers, LuClock, LuStar, LuTrendingUp, LuSettings, LuLogOut, LuPlus } from 'react-icons/lu';
+import { LuBookOpen, LuUsers, LuClock, LuStar, LuTrendingUp, LuSettings, LuLogOut, LuPlus, LuTrash2 } from 'react-icons/lu';
 import { createClient } from '@/utils/supabase/client';
 
 const DEFAULT_AVATAR = 'https://ui-avatars.com/api/?name=Instructor&background=EEF2FF&color=312E81';
@@ -19,15 +19,10 @@ export default function InstructorDashboard() {
     }>>([]);
     const [instructor, setInstructor] = useState({
         name: 'Instructor',
+        email: '',
         role: 'Instructor',
         avatar: DEFAULT_AVATAR,
         bio: '',
-        stats: {
-            followers: 1250,
-            following: 45,
-            courses: 8,
-            students: 15420
-        }
     });
     const supabase = createClient();
 
@@ -44,10 +39,12 @@ export default function InstructorDashboard() {
             setInstructor((prev) => ({
                 ...prev,
                 name: metadata.full_name || user.email?.split('@')[0] || 'Instructor',
+                email: user.email || '',
                 role,
                 avatar: metadata.avatar_url || prev.avatar,
                 bio: metadata.bio || '',
             }));
+
 
             const { data: coursesData, error: coursesError } = await supabase
                 .from('courses')
@@ -79,6 +76,24 @@ export default function InstructorDashboard() {
 
         loadInstructor();
     }, [supabase.auth]);
+
+    const handleDeleteCourse = async (courseId: string | number) => {
+        if (!window.confirm('Are you sure you want to delete this course? This action cannot be undone.')) {
+            return;
+        }
+
+        const { error } = await supabase
+            .from('courses')
+            .delete()
+            .eq('id', courseId);
+
+        if (error) {
+            alert(`Error deleting course: ${error.message}`);
+        } else {
+            setMyCourses(myCourses.filter(c => c.id !== String(courseId)));
+            setTotalCoursesCount(prev => Math.max(0, prev - 1));
+        }
+    };
 
     const stats = [
         { label: "Total Students", value: "15,420", icon: LuUsers, color: "bg-blue-100 text-blue-600" },
@@ -160,6 +175,17 @@ export default function InstructorDashboard() {
                                             }`}>
                                             {course.status}
                                         </div>
+                                        <button
+                                            onClick={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                handleDeleteCourse(course.id);
+                                            }}
+                                            className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                                            title="Delete Course"
+                                        >
+                                            <LuTrash2 className="h-5 w-5" />
+                                        </button>
                                     </div>
                                 ))}
                             </div>
@@ -190,14 +216,21 @@ export default function InstructorDashboard() {
                                         {instructor.bio}
                                     </p>
 
+                                    {/* Email */}
+                                    {instructor.email && (
+                                        <p className="mt-3 text-xs text-slate-400 font-medium truncate">
+                                            {instructor.email}
+                                        </p>
+                                    )}
+
                                     <div className="mt-6 grid grid-cols-2 gap-4 border-t border-slate-100 pt-6">
                                         <div className="text-center">
-                                            <span className="block text-xl font-bold text-slate-900">{instructor.stats.followers}</span>
-                                            <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">Followers</span>
+                                            <span className="block text-xl font-bold text-slate-900">{totalCoursesCount}</span>
+                                            <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">Courses</span>
                                         </div>
                                         <div className="text-center">
-                                            <span className="block text-xl font-bold text-slate-900">{instructor.stats.following}</span>
-                                            <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">Following</span>
+                                            <span className="block text-xl font-bold text-slate-900">4.8</span>
+                                            <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">Rating</span>
                                         </div>
                                     </div>
 

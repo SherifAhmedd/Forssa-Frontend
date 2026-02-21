@@ -1,28 +1,37 @@
 import { LuGlobe, LuSmartphone, LuDatabase, LuPalette, LuTrendingUp, LuBriefcase, LuCpu, LuLock } from 'react-icons/lu';
 
 export interface Course {
-    id: number;
+    id: number | string;
     title: string;
     author: string;
+    authorBio?: string;
+    authorAvatar?: string;
+    price?: number;
+    rating?: number;
+    studentCount?: number;
+    duration?: string;
     category: string;
     level: string;
     tag: string;
     image: string;
     description: string;
     modules: Module[];
+    instructorId?: string;
 }
 
 export interface Module {
-    id: number;
+    id: number | string;
     title: string;
     lessons: Lesson[];
 }
 
 export interface Lesson {
-    id: number;
+    id: number | string;
     title: string;
     duration: string;
+    videoUrl?: string;
 }
+
 
 export const courses: Course[] = [
     {

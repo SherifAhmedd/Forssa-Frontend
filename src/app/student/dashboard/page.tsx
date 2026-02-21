@@ -4,11 +4,22 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { LuFlame, LuBookOpen, LuMedal, LuClock, LuTarget, LuArrowRight } from 'react-icons/lu';
 import { CourseCard } from '@/components/courses/CourseCard';
-import { courses } from '@/data/courses';
 import { createClient } from '@/utils/supabase/client';
+
+interface DashboardCourse {
+    id: string;
+    title: string;
+    author: string;
+    category: string;
+    level: string;
+    tag: string;
+    image: string;
+}
 
 export default function DashboardPage() {
     const [studentName, setStudentName] = useState('Student');
+    const [continueCourses, setContinueCourses] = useState<DashboardCourse[]>([]);
+    const [loadingCourses, setLoadingCourses] = useState(true);
     const supabase = createClient();
 
     useEffect(() => {
@@ -19,8 +30,53 @@ export default function DashboardPage() {
             }
         };
 
+        const loadCourses = async () => {
+            setLoadingCourses(true);
+
+            const { data: coursesData } = await supabase
+                .from('courses')
+                .select('id, title, description, instructor_id, price, category, level')
+                .order('created_at', { ascending: false })
+                .limit(3);
+
+            if (coursesData && coursesData.length > 0) {
+                const mapped: DashboardCourse[] = await Promise.all(
+                    coursesData.map(async (c) => {
+                        // Fetch instructor name
+                        let authorName = 'Forssa Instructor';
+                        if (c.instructor_id) {
+                            const { data: userData } = await supabase
+                                .from('Users')
+                                .select('FullName, Email')
+                                .eq('SupabaseId', c.instructor_id)
+                                .single();
+                            if (userData) {
+                                authorName = userData.FullName
+                                    || (userData.Email ? userData.Email.split('@')[0] : null)
+                                    || 'Forssa Instructor';
+                            }
+                        }
+
+                        return {
+                            id: c.id,
+                            title: c.title || 'Untitled Course',
+                            author: authorName,
+                            category: c.category || 'General',
+                            level: c.level || 'All Levels',
+                            tag: Number(c.price ?? 0) === 0 ? 'FREE' : 'PAID',
+                            image: 'bg-gradient-to-br from-secondary to-sky',
+                        };
+                    })
+                );
+                setContinueCourses(mapped);
+            }
+
+            setLoadingCourses(false);
+        };
+
         loadUser();
-    }, [supabase.auth]);
+        loadCourses();
+    }, [supabase]);
 
     const stats = [
         { label: 'Study Streak', value: '12 days', icon: LuFlame, color: 'text-orange-500', bg: 'bg-orange-50', dots: true },
@@ -28,8 +84,6 @@ export default function DashboardPage() {
         { label: 'Certificates', value: '2', icon: LuMedal, color: 'text-blue-500', bg: 'bg-blue-50' },
         { label: 'Hours Learned', value: '48h', icon: LuClock, color: 'text-secondary', bg: 'bg-slate-100' },
     ];
-
-    const continueCourses = courses.slice(0, 3);
 
     return (
         <div className="flex min-h-screen flex-col bg-slate-50/50">
@@ -96,13 +150,30 @@ export default function DashboardPage() {
                         </Link>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3 mb-12">
-                        {continueCourses.map((course) => (
-                            <CourseCard key={course.id} {...course} />
-                        ))}
-                    </div>
+                    {loadingCourses ? (
+                        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3 mb-12">
+                            {[1, 2, 3].map((i) => (
+                                <div key={i} className="h-64 rounded-2xl bg-slate-100 animate-pulse" />
+                            ))}
+                        </div>
+                    ) : continueCourses.length === 0 ? (
+                        <div className="mb-12 rounded-2xl border border-dashed border-slate-200 bg-white p-12 text-center">
+                            <LuBookOpen className="mx-auto mb-4 h-10 w-10 text-slate-300" />
+                            <p className="font-semibold text-slate-500">No courses available yet.</p>
+                            <Link href="/student/courses" className="mt-3 inline-block text-sm font-bold text-primary hover:text-primary-hover">
+                                Browse the catalog →
+                            </Link>
+                        </div>
+                    ) : (
+                        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3 mb-12">
+                            {continueCourses.map((course) => (
+                                <CourseCard key={course.id} {...course} />
+                            ))}
+                        </div>
+                    )}
                 </div>
             </section>
         </div>
     );
 }
+

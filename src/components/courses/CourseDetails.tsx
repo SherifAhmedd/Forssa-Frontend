@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
     LuStar, LuUsers, LuClock, LuCirclePlay,
@@ -8,6 +9,7 @@ import {
     LuDownload, LuLayoutGrid, LuGraduationCap, LuFileText, LuLock, LuPlay
 } from 'react-icons/lu';
 import { Course } from '@/data/courses';
+import { createClient } from '@/utils/supabase/client';
 
 interface CourseDetailsProps {
     course: Course;
@@ -15,6 +17,130 @@ interface CourseDetailsProps {
 
 export function CourseDetails({ course }: CourseDetailsProps) {
     const [openSections, setOpenSections] = useState<number[]>([0]);
+    const [isEnrolled, setIsEnrolled] = useState(false);
+    const [isCheckingEnrollment, setIsCheckingEnrollment] = useState(true);
+    const [isEnrolling, setIsEnrolling] = useState(false);
+    const [isInstructor, setIsInstructor] = useState(false);
+    const router = useRouter();
+    const supabase = createClient();
+
+    useEffect(() => {
+        let isMounted = true;
+
+        const timeoutId = setTimeout(() => {
+            if (isMounted && isCheckingEnrollment) {
+                console.warn('Enrollment check timed out.');
+                setIsCheckingEnrollment(false);
+            }
+        }, 3000);
+
+        const checkStatus = async () => {
+            if (!course?.id) {
+                if (isMounted) setIsCheckingEnrollment(false);
+                return;
+            }
+
+            try {
+                const { data: { user } } = await supabase.auth.getUser();
+                if (!user) {
+                    if (isMounted) setIsCheckingEnrollment(false);
+                    return;
+                }
+
+                // 1. Get internal user data
+                const { data: userData } = await supabase
+                    .from('Users')
+                    .select('id, SupabaseId')
+                    .eq('SupabaseId', user.id)
+                    .maybeSingle();
+
+                // 2. Comprehensive Ownership Check
+                const authId = user.id.toLowerCase().trim();
+                const internalId = userData?.id?.toLowerCase().trim();
+
+                // Check every possible location for instructor ID
+                const rawInstructorId = course.instructorId || (course as any).instructor_id || '';
+                const creatorId = String(rawInstructorId).toLowerCase().trim();
+
+                const isOwner = creatorId !== '' && (creatorId === authId || (internalId && creatorId === internalId));
+
+                if (isOwner) {
+                    if (isMounted) {
+                        setIsInstructor(true);
+                        setIsEnrolled(true);
+                        setIsCheckingEnrollment(false);
+                    }
+                    return;
+                }
+
+                // 3. Enrollment Check for Students
+                if (userData?.id && userData.id !== "0") {
+                    const { data: enrollment } = await supabase
+                        .from('enrollments')
+                        .select('id')
+                        .eq('student_id', userData.id)
+                        .eq('course_id', String(course.id))
+                        .maybeSingle();
+
+                    if (enrollment && isMounted) {
+                        setIsEnrolled(true);
+                    }
+                }
+            } catch (err) {
+                console.error('Ownership check failed:', err);
+            } finally {
+                if (isMounted) setIsCheckingEnrollment(false);
+                clearTimeout(timeoutId);
+            }
+        };
+
+        checkStatus();
+        return () => { isMounted = false; clearTimeout(timeoutId); };
+    }, [course.id, course.instructorId, (course as any).instructor_id]);
+
+    const handleEnroll = async () => {
+        // Absolute bypass for instructor or already enrolled
+        if (isInstructor || isEnrolled) {
+            router.push(`/student/courses/${course.id}/learn`);
+            return;
+        }
+
+        setIsEnrolling(true);
+        const { data: { user } } = await supabase.auth.getUser();
+
+        if (!user) {
+            router.push('/login');
+            return;
+        }
+
+        // Get internal user id
+        const { data: userData } = await supabase
+            .from('Users')
+            .select('id')
+            .eq('SupabaseId', user.id)
+            .single();
+
+        if (!userData || !userData.id || userData.id === "0") {
+            alert('User profile not found. Please try logging in again.');
+            setIsEnrolling(false);
+            return;
+        }
+
+        const { error } = await supabase
+            .from('enrollments')
+            .insert({
+                student_id: userData.id,
+                course_id: String(course.id)
+            });
+
+        if (error) {
+            alert(`Enrollment failed: ${error.message}`);
+        } else {
+            setIsEnrolled(true);
+            router.push(`/student/courses/${course.id}/learn`);
+        }
+        setIsEnrolling(false);
+    };
 
     const toggleSection = (idx: number) => {
         if (openSections.includes(idx)) {
@@ -49,15 +175,15 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                             <div className="flex flex-wrap items-center gap-6 text-sm font-semibold text-white/80">
                                 <div className="flex items-center gap-1">
                                     <LuStar className="text-yellow-400 fill-yellow-400 h-4 w-4" />
-                                    <span>4.8 rating</span>
+                                    <span>{course.rating || 4.8} rating</span>
                                 </div>
                                 <div className="flex items-center gap-1">
                                     <LuUsers className="h-4 w-4" />
-                                    <span>15,420 students</span>
+                                    <span>{(course.studentCount || 0).toLocaleString()} students</span>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <LuClock className="h-4 w-4" />
-                                    <span>{course.id % 2 === 0 ? '42h' : '36h'}</span>
+                                    <span>{course.duration || (typeof course.id === 'number' && course.id % 2 === 0 ? '42h' : '36h')}</span>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <LuLayoutGrid className="h-4 w-4" />
@@ -129,14 +255,22 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                         <section className="bg-white rounded-2xl p-8 shadow-sm border border-slate-100">
                             <h2 className="text-2xl font-bold text-secondary mb-8">Instructor</h2>
                             <div className="flex items-center gap-5">
-                                <div className="h-20 w-20 rounded-full bg-emerald-500 flex items-center justify-center text-white text-2xl font-black shadow-lg shadow-emerald-500/20">
-                                    {course.author.split(' ').map(n => n[0]).join('')}
-                                </div>
+                                {course.authorAvatar ? (
+                                    <img
+                                        src={course.authorAvatar}
+                                        alt={course.author}
+                                        className="h-20 w-20 rounded-full object-cover shadow-lg shadow-emerald-500/20"
+                                    />
+                                ) : (
+                                    <div className="h-20 w-20 rounded-full bg-emerald-500 flex items-center justify-center text-white text-2xl font-black shadow-lg shadow-emerald-500/20">
+                                        {course.author.split(' ').map(n => n[0]).join('')}
+                                    </div>
+                                )}
                                 <div>
                                     <h3 className="text-xl font-bold text-secondary">{course.author}</h3>
-                                    <p className="text-slate-500 font-medium">Expert Instructor • 15,420 students</p>
+                                    <p className="text-slate-500 font-medium">Instructor • {(course.studentCount || 0).toLocaleString()} students</p>
                                     <p className="text-sm text-slate-400 mt-1 max-w-md">
-                                        Passionate educator and professional with years of experience in {course.category}.
+                                        {course.authorBio || `Passionate educator and professional with years of experience in ${course.category}.`}
                                     </p>
                                 </div>
                             </div>
@@ -156,12 +290,31 @@ export function CourseDetails({ course }: CourseDetailsProps) {
 
                             <div className="p-8 space-y-4">
                                 <div className="mb-4">
-                                    <span className="text-3xl font-black text-secondary">Free</span>
-                                    <span className="ml-2 text-slate-400 line-through font-medium">$94.99</span>
+                                    {(course.price ?? 0) === 0 ? (
+                                        <span className="text-3xl font-black text-secondary">Free</span>
+                                    ) : (
+                                        <span className="text-3xl font-black text-secondary">${course.price}</span>
+                                    )}
                                 </div>
 
-                                <button className="w-full bg-emerald-500 text-white font-bold py-4 rounded-2xl shadow-lg shadow-emerald-500/20 hover:bg-emerald-600 transition-all active:scale-[0.98] flex items-center justify-center gap-2">
-                                    Enroll Free Now
+                                <button
+                                    onClick={handleEnroll}
+                                    disabled={isCheckingEnrollment || isEnrolling}
+                                    className="w-full bg-emerald-500 text-white font-bold py-4 rounded-2xl shadow-lg shadow-emerald-500/20 hover:bg-emerald-600 transition-all active:scale-[0.98] disabled:opacity-70 flex items-center justify-center gap-2"
+                                >
+                                    {isCheckingEnrollment ? (
+                                        "Checking..."
+                                    ) : isEnrolling ? (
+                                        "Enrolling..."
+                                    ) : isInstructor ? (
+                                        "Check Course"
+                                    ) : isEnrolled ? (
+                                        "Go to Course"
+                                    ) : (course.price ?? 0) === 0 ? (
+                                        "Enroll Free Now"
+                                    ) : (
+                                        "Buy Now"
+                                    )}
                                 </button>
 
                                 <button className="w-full bg-white text-secondary border border-slate-200 font-bold py-4 rounded-2xl hover:bg-slate-50 transition-all flex items-center justify-center gap-2">

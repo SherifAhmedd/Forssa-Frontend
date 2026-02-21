@@ -58,13 +58,22 @@ export default function LoginView() {
                         ? `${apiUrl}/api/Users/me?role=${encodeURIComponent(role)}`
                         : `${apiUrl}/api/Users/me`;
 
-                    await fetch(syncUrl, {
+                    console.log('Syncing user on login:', { role, syncUrl });
+                    const syncResponse = await fetch(syncUrl, {
                         method: 'GET',
                         headers: {
                             'Authorization': `Bearer ${accessToken}`,
                         },
                     });
+
+                    if (!syncResponse.ok) {
+                        const errorText = await syncResponse.text();
+                        console.error('Login sync API failed:', syncResponse.status, errorText);
+                    } else {
+                        console.log('Login sync API successful');
+                    }
                 }
+
             } catch (syncErr) {
                 console.error('Initial sync failed:', syncErr);
             }
