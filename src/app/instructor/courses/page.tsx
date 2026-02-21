@@ -35,7 +35,7 @@ export default function CoursesPage() {
 
       const { data, error: fetchError } = await supabase
         .from('courses')
-        .select('id, title, category, level, thumbnail_url')
+        .select('id, title, category, level')
         .eq('instructor_id', user.id)
         .order('created_at', { ascending: false });
 
@@ -51,9 +51,7 @@ export default function CoursesPage() {
           title: String(course.title || ''),
           category: String(course.category || 'General'),
           level: String(course.level || 'All Levels'),
-          image: course.thumbnail_url
-            ? String(course.thumbnail_url)
-            : 'bg-gradient-to-br from-secondary to-sky',
+          image: 'bg-gradient-to-br from-secondary to-sky',
         })),
       );
       setIsLoading(false);

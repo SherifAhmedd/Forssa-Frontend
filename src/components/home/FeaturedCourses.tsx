@@ -1,12 +1,60 @@
-import React from 'react';
+'use client';
+
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { LuArrowRight } from 'react-icons/lu';
 import { CourseCard } from '@/components/courses/CourseCard';
-import { courses } from '@/data/courses';
+import { createClient } from '@/utils/supabase/client';
 
 export function FeaturedCourses() {
+    const [courses, setCourses] = useState<any[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
     const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
     const prefix = pathname.startsWith('/instructor') ? '/instructor' : '/student';
+
+    useEffect(() => {
+        const loadFeaturedCourses = async () => {
+            const supabase = createClient();
+            const { data, error } = await supabase
+                .from('courses')
+                .select('id, title, instructor_id, price, category, level')
+                .limit(6)
+                .order('created_at', { ascending: false });
+
+            if (!error && data) {
+                // Fetch instructor names
+                const instructorIds = [...new Set(data.map(c => c.instructor_id).filter(Boolean))];
+                let instructorMap: Record<string, string> = {};
+
+                if (instructorIds.length > 0) {
+                    const { data: userData } = await supabase
+                        .from('Users')
+                        .select('SupabaseId, FullName')
+                        .in('SupabaseId', instructorIds);
+
+                    if (userData) {
+                        instructorMap = userData.reduce((acc: any, user: any) => {
+                            acc[user.SupabaseId] = user.FullName;
+                            return acc;
+                        }, {});
+                    }
+                }
+
+                setCourses(data.map(c => ({
+                    id: c.id,
+                    title: c.title,
+                    author: instructorMap[c.instructor_id] || 'Forssa Instructor',
+                    category: String(c.category || 'General'),
+                    level: String(c.level || 'All Levels'),
+                    tag: Number(c.price ?? 0) === 0 ? 'FREE' : 'PAID',
+                    image: 'bg-gradient-to-br from-secondary to-sky'
+                })));
+            }
+            setIsLoading(false);
+        };
+
+        loadFeaturedCourses();
+    }, []);
 
     return (
         <section id="courses" className="bg-white py-16">
@@ -26,9 +74,15 @@ export function FeaturedCourses() {
                 </div>
 
                 <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
-                    {courses.slice(0, 6).map((course) => (
-                        <CourseCard key={course.id} {...course} />
-                    ))}
+                    {isLoading ? (
+                        <div className="col-span-full py-12 text-center text-slate-400">Loading courses...</div>
+                    ) : courses.length > 0 ? (
+                        courses.map((course) => (
+                            <CourseCard key={course.id} {...course} />
+                        ))
+                    ) : (
+                        <div className="col-span-full py-12 text-center text-slate-400">No courses available yet.</div>
+                    )}
                 </div>
                 <div className="mt-8 flex justify-center sm:hidden">
                     <Link

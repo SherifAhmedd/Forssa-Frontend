@@ -4,6 +4,12 @@ export interface Course {
     id: number;
     title: string;
     author: string;
+    authorBio?: string;
+    authorAvatar?: string;
+    price?: number;
+    rating?: number;
+    studentCount?: number;
+    duration?: string;
     category: string;
     level: string;
     tag: string;
@@ -22,7 +28,9 @@ export interface Lesson {
     id: number;
     title: string;
     duration: string;
+    videoUrl?: string;
 }
+
 
 export const courses: Course[] = [
     {

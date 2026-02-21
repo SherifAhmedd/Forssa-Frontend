@@ -190,7 +190,6 @@ export function Navbar() {
 
         const profileLinks = isInstructorPage
             ? [
-                { label: 'Profile', href: '/instructor/profile/edit', icon: LuUser },
                 { label: 'Edit Profile', href: '/instructor/profile/edit', icon: LuSettings },
             ]
             : [
@@ -345,26 +344,42 @@ export function Navbar() {
                                     <div className="px-3 py-2 text-xs font-semibold text-slate-400 uppercase tracking-wider">
                                         {isInstructorPage ? 'Instructor' : 'Student'} Account
                                     </div>
-                                    <Link
-                                        href={isInstructorPage ? '/instructor/profile/edit' : '/student/profile'}
-                                        onClick={() => setIsMenuOpen(false)}
-                                        className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
-                                    >
-                                        <div className="flex items-center gap-2">
-                                            <LuUser className="h-5 w-5" />
-                                            Profile
-                                        </div>
-                                    </Link>
-                                    <Link
-                                        href={isInstructorPage ? '/instructor/profile/edit' : '/student/profile/edit'}
-                                        onClick={() => setIsMenuOpen(false)}
-                                        className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
-                                    >
-                                        <div className="flex items-center gap-2">
-                                            <LuSettings className="h-5 w-5" />
-                                            Edit Profile
-                                        </div>
-                                    </Link>
+                                    {/* For instructor: only Edit Profile; for student: Profile + Edit Profile */}
+                                    {isInstructorPage ? (
+                                        <Link
+                                            href="/instructor/profile/edit"
+                                            onClick={() => setIsMenuOpen(false)}
+                                            className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+                                        >
+                                            <div className="flex items-center gap-2">
+                                                <LuSettings className="h-5 w-5" />
+                                                Edit Profile
+                                            </div>
+                                        </Link>
+                                    ) : (
+                                        <>
+                                            <Link
+                                                href="/student/profile"
+                                                onClick={() => setIsMenuOpen(false)}
+                                                className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+                                            >
+                                                <div className="flex items-center gap-2">
+                                                    <LuUser className="h-5 w-5" />
+                                                    Profile
+                                                </div>
+                                            </Link>
+                                            <Link
+                                                href="/student/profile/edit"
+                                                onClick={() => setIsMenuOpen(false)}
+                                                className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+                                            >
+                                                <div className="flex items-center gap-2">
+                                                    <LuSettings className="h-5 w-5" />
+                                                    Edit Profile
+                                                </div>
+                                            </Link>
+                                        </>
+                                    )}
 
                                     <button
                                         onClick={handleSignOut}

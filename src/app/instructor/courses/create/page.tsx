@@ -153,9 +153,11 @@ export default function CreateCoursePage() {
                 return;
             }
 
+            const newCourseId = crypto.randomUUID();
             const { data: course, error } = await supabase
                 .from('courses')
                 .insert([{
+                    id: newCourseId,
                     title: formData.title,
                     description: formData.description,
                     category: formData.category,
@@ -172,10 +174,12 @@ export default function CreateCoursePage() {
 
             for (let moduleIndex = 0; moduleIndex < modules.length; moduleIndex += 1) {
                 const moduleItem = modules[moduleIndex];
+                const newModuleId = crypto.randomUUID();
                 const { data: module, error: moduleError } = await supabase
                     .from('modules')
                     .insert([{
-                        course_id: course.id,
+                        id: newModuleId,
+                        course_id: newCourseId,
                         title: moduleItem.title || `Module ${moduleIndex + 1}`,
                         position: moduleIndex + 1,
                     }])
@@ -188,13 +192,14 @@ export default function CreateCoursePage() {
 
                 for (let lessonIndex = 0; lessonIndex < moduleItem.lessons.length; lessonIndex += 1) {
                     const lessonItem = moduleItem.lessons[lessonIndex];
+                    const newLessonId = crypto.randomUUID();
 
                     let uploadedVideoUrl: string | null = null;
                     if (lessonItem.videoFile) {
                         uploadedVideoUrl = await uploadLessonVideo(
                             lessonItem.videoFile,
                             user.id,
-                            String(course.id),
+                            String(newCourseId),
                             moduleIndex + 1,
                             lessonIndex + 1,
                         );
@@ -203,7 +208,8 @@ export default function CreateCoursePage() {
                     const { error: lessonError } = await supabase
                         .from('lessons')
                         .insert([{
-                            module_id: module.id,
+                            id: newLessonId,
+                            module_id: newModuleId,
                             title: lessonItem.title || `Lesson ${lessonIndex + 1}`,
                             video_url: uploadedVideoUrl,
                             position: lessonIndex + 1,
@@ -214,6 +220,7 @@ export default function CreateCoursePage() {
                     }
                 }
             }
+
 
             setMessage('Course created successfully!');
             setTimeout(() => {

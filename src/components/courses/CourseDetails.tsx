@@ -49,15 +49,15 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                             <div className="flex flex-wrap items-center gap-6 text-sm font-semibold text-white/80">
                                 <div className="flex items-center gap-1">
                                     <LuStar className="text-yellow-400 fill-yellow-400 h-4 w-4" />
-                                    <span>4.8 rating</span>
+                                    <span>{course.rating || 4.8} rating</span>
                                 </div>
                                 <div className="flex items-center gap-1">
                                     <LuUsers className="h-4 w-4" />
-                                    <span>15,420 students</span>
+                                    <span>{(course.studentCount || 0).toLocaleString()} students</span>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <LuClock className="h-4 w-4" />
-                                    <span>{course.id % 2 === 0 ? '42h' : '36h'}</span>
+                                    <span>{course.duration || (course.id % 2 === 0 ? '42h' : '36h')}</span>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <LuLayoutGrid className="h-4 w-4" />
@@ -129,14 +129,22 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                         <section className="bg-white rounded-2xl p-8 shadow-sm border border-slate-100">
                             <h2 className="text-2xl font-bold text-secondary mb-8">Instructor</h2>
                             <div className="flex items-center gap-5">
-                                <div className="h-20 w-20 rounded-full bg-emerald-500 flex items-center justify-center text-white text-2xl font-black shadow-lg shadow-emerald-500/20">
-                                    {course.author.split(' ').map(n => n[0]).join('')}
-                                </div>
+                                {course.authorAvatar ? (
+                                    <img
+                                        src={course.authorAvatar}
+                                        alt={course.author}
+                                        className="h-20 w-20 rounded-full object-cover shadow-lg shadow-emerald-500/20"
+                                    />
+                                ) : (
+                                    <div className="h-20 w-20 rounded-full bg-emerald-500 flex items-center justify-center text-white text-2xl font-black shadow-lg shadow-emerald-500/20">
+                                        {course.author.split(' ').map(n => n[0]).join('')}
+                                    </div>
+                                )}
                                 <div>
                                     <h3 className="text-xl font-bold text-secondary">{course.author}</h3>
-                                    <p className="text-slate-500 font-medium">Expert Instructor • 15,420 students</p>
+                                    <p className="text-slate-500 font-medium">Instructor • {(course.studentCount || 0).toLocaleString()} students</p>
                                     <p className="text-sm text-slate-400 mt-1 max-w-md">
-                                        Passionate educator and professional with years of experience in {course.category}.
+                                        {course.authorBio || `Passionate educator and professional with years of experience in ${course.category}.`}
                                     </p>
                                 </div>
                             </div>
@@ -156,8 +164,11 @@ export function CourseDetails({ course }: CourseDetailsProps) {
 
                             <div className="p-8 space-y-4">
                                 <div className="mb-4">
-                                    <span className="text-3xl font-black text-secondary">Free</span>
-                                    <span className="ml-2 text-slate-400 line-through font-medium">$94.99</span>
+                                    {(course.price ?? 0) === 0 ? (
+                                        <span className="text-3xl font-black text-secondary">Free</span>
+                                    ) : (
+                                        <span className="text-3xl font-black text-secondary">${course.price}</span>
+                                    )}
                                 </div>
 
                                 <button className="w-full bg-emerald-500 text-white font-bold py-4 rounded-2xl shadow-lg shadow-emerald-500/20 hover:bg-emerald-600 transition-all active:scale-[0.98] flex items-center justify-center gap-2">

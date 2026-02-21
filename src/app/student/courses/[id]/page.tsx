@@ -19,7 +19,7 @@ export default function CourseDetailedPage() {
 
             const { data: courseData, error } = await supabase
                 .from('courses')
-                .select('id, title, description, category, level, thumbnail_url')
+                .select('id, title, description, instructor_id, price')
                 .eq('id', courseId)
                 .single();
 
@@ -27,6 +27,33 @@ export default function CourseDetailedPage() {
                 setNotFoundState(true);
                 setLoading(false);
                 return;
+            }
+
+            // Fetch instructor details
+            let instructorInfo = {
+                fullName: 'Forssa Instructor',
+                bio: '',
+                avatarUrl: ''
+            };
+
+            if (courseData.instructor_id) {
+                const { data: userData } = await supabase
+                    .from('Users')
+                    .select('SupabaseId, FullName, Bio, AvatarUrl, Email')
+                    .eq('SupabaseId', courseData.instructor_id)
+                    .single();
+
+                if (userData) {
+                    // Use FullName if set, otherwise fall back to the part before @ in email
+                    const displayName = userData.FullName
+                        || (userData.Email ? userData.Email.split('@')[0] : null)
+                        || 'Forssa Instructor';
+                    instructorInfo = {
+                        fullName: displayName,
+                        bio: userData.Bio || '',
+                        avatarUrl: userData.AvatarUrl || ''
+                    };
+                }
             }
 
             const { data: modulesData } = await supabase
@@ -58,13 +85,17 @@ export default function CourseDetailedPage() {
             const mappedCourse: Course = {
                 id: 0,
                 title: String(courseData.title || ''),
-                author: 'Forssa Instructor',
-                category: String(courseData.category || 'General'),
-                level: String(courseData.level || 'All Levels'),
-                tag: 'FREE',
-                image: courseData.thumbnail_url
-                    ? String(courseData.thumbnail_url)
-                    : 'bg-gradient-to-br from-secondary to-sky',
+                author: instructorInfo.fullName,
+                authorBio: instructorInfo.bio,
+                authorAvatar: instructorInfo.avatarUrl,
+                price: Number(courseData.price ?? 0),
+                rating: 4.8,
+                studentCount: 15420,
+                duration: '42h',
+                category: 'General',
+                level: 'All Levels',
+                tag: Number(courseData.price ?? 0) === 0 ? 'FREE' : 'PAID',
+                image: 'bg-gradient-to-br from-secondary to-sky',
                 description: String(courseData.description || ''),
                 modules: mappedModules,
             };

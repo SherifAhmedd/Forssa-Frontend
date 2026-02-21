@@ -10,6 +10,7 @@ interface CatalogCourse {
     id: string;
     title: string;
     description: string;
+    author: string;
     category: string;
     level: string;
     image: string;
@@ -35,7 +36,7 @@ export function CourseCatalog() {
 
             const { data, error: fetchError } = await supabase
                 .from('courses')
-                .select('id, title, description, category, level, thumbnail_url')
+                .select('id, title, description, instructor_id, price, category, level')
                 .order('created_at', { ascending: false });
 
             if (fetchError) {
@@ -44,16 +45,34 @@ export function CourseCatalog() {
                 return;
             }
 
+
+            const instructorIds = [...new Set((data || []).map(c => c.instructor_id).filter(Boolean))];
+            let instructorMap: Record<string, string> = {};
+
+            if (instructorIds.length > 0) {
+                const { data: userData } = await supabase
+                    .from('Users')
+                    .select('SupabaseId, FullName')
+                    .in('SupabaseId', instructorIds);
+
+                if (userData) {
+                    instructorMap = userData.reduce((acc: any, user: any) => {
+                        acc[user.SupabaseId] = user.FullName;
+                        return acc;
+                    }, {});
+                }
+            }
+
             setCourses(
                 (data || []).map((course) => ({
                     id: String(course.id),
                     title: String(course.title || ''),
+                    author: instructorMap[course.instructor_id] || 'Forssa Instructor',
                     description: String(course.description || ''),
                     category: String(course.category || 'General'),
                     level: String(course.level || 'All Levels'),
-                    image: course.thumbnail_url
-                        ? String(course.thumbnail_url)
-                        : 'bg-gradient-to-br from-secondary to-sky',
+                    price: Number(course.price ?? 0),
+                    image: 'bg-gradient-to-br from-secondary to-sky',
                 })),
             );
             setIsLoading(false);
@@ -182,10 +201,10 @@ export function CourseCatalog() {
                                     key={course.id}
                                     id={course.id}
                                     title={course.title}
-                                    author="Forssa Instructor"
+                                    author={course.author}
                                     category={course.category}
                                     level={course.level}
-                                    tag="FREE"
+                                    tag={(course as any).price === 0 ? 'FREE' : 'PAID'}
                                     image={course.image}
                                 />
                             ))}
