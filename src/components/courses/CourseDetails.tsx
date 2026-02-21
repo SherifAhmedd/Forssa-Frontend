@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
     LuStar, LuUsers, LuClock, LuCirclePlay,
@@ -8,6 +9,7 @@ import {
     LuDownload, LuLayoutGrid, LuGraduationCap, LuFileText, LuLock, LuPlay
 } from 'react-icons/lu';
 import { Course } from '@/data/courses';
+import { createClient } from '@/utils/supabase/client';
 
 interface CourseDetailsProps {
     course: Course;
@@ -15,6 +17,90 @@ interface CourseDetailsProps {
 
 export function CourseDetails({ course }: CourseDetailsProps) {
     const [openSections, setOpenSections] = useState<number[]>([0]);
+    const [isEnrolled, setIsEnrolled] = useState(false);
+    const [isCheckingEnrollment, setIsCheckingEnrollment] = useState(true);
+    const [isEnrolling, setIsEnrolling] = useState(false);
+    const router = useRouter();
+    const supabase = createClient();
+
+    useEffect(() => {
+        const checkEnrollment = async () => {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) {
+                setIsCheckingEnrollment(false);
+                return;
+            }
+
+            // Get internal user id
+            const { data: userData } = await supabase
+                .from('Users')
+                .select('id')
+                .eq('SupabaseId', user.id)
+                .single();
+
+            if (!userData) {
+                setIsCheckingEnrollment(false);
+                return;
+            }
+
+            const { data: enrollment } = await supabase
+                .from('enrollments')
+                .select('id')
+                .eq('student_id', userData.id)
+                .eq('course_id', course.id)
+                .single();
+
+            if (enrollment) {
+                setIsEnrolled(true);
+            }
+            setIsCheckingEnrollment(false);
+        };
+
+        checkEnrollment();
+    }, [course.id]);
+
+    const handleEnroll = async () => {
+        if (isEnrolled) {
+            router.push(`/student/courses/${course.id}/learn`);
+            return;
+        }
+
+        setIsEnrolling(true);
+        const { data: { user } } = await supabase.auth.getUser();
+
+        if (!user) {
+            router.push('/login');
+            return;
+        }
+
+        // Get internal user id
+        const { data: userData } = await supabase
+            .from('Users')
+            .select('id')
+            .eq('SupabaseId', user.id)
+            .single();
+
+        if (!userData) {
+            alert('User profile not found. Please try logging in again.');
+            setIsEnrolling(false);
+            return;
+        }
+
+        const { error } = await supabase
+            .from('enrollments')
+            .insert({
+                student_id: userData.id,
+                course_id: course.id
+            });
+
+        if (error) {
+            alert(`Enrollment failed: ${error.message}`);
+        } else {
+            setIsEnrolled(true);
+            router.push(`/student/courses/${course.id}/learn`);
+        }
+        setIsEnrolling(false);
+    };
 
     const toggleSection = (idx: number) => {
         if (openSections.includes(idx)) {
@@ -57,7 +143,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <LuClock className="h-4 w-4" />
-                                    <span>{course.duration || (course.id % 2 === 0 ? '42h' : '36h')}</span>
+                                    <span>{course.duration || (typeof course.id === 'number' && course.id % 2 === 0 ? '42h' : '36h')}</span>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <LuLayoutGrid className="h-4 w-4" />
@@ -171,8 +257,22 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                     )}
                                 </div>
 
-                                <button className="w-full bg-emerald-500 text-white font-bold py-4 rounded-2xl shadow-lg shadow-emerald-500/20 hover:bg-emerald-600 transition-all active:scale-[0.98] flex items-center justify-center gap-2">
-                                    Enroll Free Now
+                                <button
+                                    onClick={handleEnroll}
+                                    disabled={isCheckingEnrollment || isEnrolling}
+                                    className="w-full bg-emerald-500 text-white font-bold py-4 rounded-2xl shadow-lg shadow-emerald-500/20 hover:bg-emerald-600 transition-all active:scale-[0.98] disabled:opacity-70 flex items-center justify-center gap-2"
+                                >
+                                    {isCheckingEnrollment ? (
+                                        "Checking..."
+                                    ) : isEnrolling ? (
+                                        "Enrolling..."
+                                    ) : isEnrolled ? (
+                                        "Go to Course"
+                                    ) : (course.price ?? 0) === 0 ? (
+                                        "Enroll Free Now"
+                                    ) : (
+                                        "Buy Now"
+                                    )}
                                 </button>
 
                                 <button className="w-full bg-white text-secondary border border-slate-200 font-bold py-4 rounded-2xl hover:bg-slate-50 transition-all flex items-center justify-center gap-2">

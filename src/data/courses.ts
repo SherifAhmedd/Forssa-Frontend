@@ -1,7 +1,7 @@
 import { LuGlobe, LuSmartphone, LuDatabase, LuPalette, LuTrendingUp, LuBriefcase, LuCpu, LuLock } from 'react-icons/lu';
 
 export interface Course {
-    id: number;
+    id: number | string;
     title: string;
     author: string;
     authorBio?: string;
@@ -19,13 +19,13 @@ export interface Course {
 }
 
 export interface Module {
-    id: number;
+    id: number | string;
     title: string;
     lessons: Lesson[];
 }
 
 export interface Lesson {
-    id: number;
+    id: number | string;
     title: string;
     duration: string;
     videoUrl?: string;

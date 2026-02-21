@@ -10,8 +10,15 @@ interface LayoutWrapperProps {
 export function LayoutWrapper({ children }: LayoutWrapperProps) {
     const pathname = usePathname();
 
-    // Hide the children (usually Navbar/Footer) on the login and signup pages
-    if (pathname === '/login' || pathname === '/signup' || pathname === '/auth/role-selection' || pathname === '/forgot-password' || pathname === '/reset-password') {
+    // Hide the children (usually Navbar/Footer) on the login, signup, and learning pages
+    if (
+        pathname === '/login' ||
+        pathname === '/signup' ||
+        pathname === '/auth/role-selection' ||
+        pathname === '/forgot-password' ||
+        pathname === '/reset-password' ||
+        pathname?.endsWith('/learn')
+    ) {
         return null;
     }
 

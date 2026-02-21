@@ -71,10 +71,10 @@ export default function CourseDetailedPage() {
                         .order('position', { ascending: true });
 
                     return {
-                        id: moduleIndex + 1,
+                        id: String(moduleRow.id),
                         title: String(moduleRow.title || `Module ${moduleIndex + 1}`),
                         lessons: (lessonsData || []).map((lessonRow, lessonIndex) => ({
-                            id: lessonIndex + 1,
+                            id: String(lessonRow.id),
                             title: String(lessonRow.title || `Lesson ${lessonIndex + 1}`),
                             duration: '00:00',
                         })),
@@ -83,7 +83,7 @@ export default function CourseDetailedPage() {
             );
 
             const mappedCourse: Course = {
-                id: 0,
+                id: String(courseData.id),
                 title: String(courseData.title || ''),
                 author: instructorInfo.fullName,
                 authorBio: instructorInfo.bio,
