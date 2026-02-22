@@ -7,8 +7,10 @@ import { createClient } from '@/utils/supabase/client';
 interface InstructorCourse {
   id: string;
   title: string;
+  author: string;
   category: string;
   level: string;
+  tag: string;
   image: string;
 }
 
@@ -35,8 +37,7 @@ export default function CoursesPage() {
 
       const { data, error: fetchError } = await supabase
         .from('courses')
-        .select('id, title, category, level')
-        .eq('instructor_id', user.id)
+        .select('id, title, category, level, price, instructor_id')
         .order('created_at', { ascending: false });
 
       if (fetchError) {
@@ -45,12 +46,47 @@ export default function CoursesPage() {
         return;
       }
 
+      const instructorIds = [...new Set((data || []).map((course) => String(course.instructor_id || '')).filter(Boolean))];
+      let instructorMap: Record<string, string> = {};
+
+      if (instructorIds.length > 0) {
+        const { data: usersBySupabaseId } = await supabase
+          .from('Users')
+          .select('id, SupabaseId, FullName, Email')
+          .in('SupabaseId', instructorIds);
+
+        const { data: usersByInternalId } = await supabase
+          .from('Users')
+          .select('id, SupabaseId, FullName, Email')
+          .in('id', instructorIds);
+
+        const mergedUsers = [...(usersBySupabaseId || []), ...(usersByInternalId || [])];
+
+        if (mergedUsers.length > 0) {
+          instructorMap = mergedUsers.reduce((acc: any, item: any) => {
+            const displayName = item.FullName?.trim()
+              || (item.Email ? String(item.Email).split('@')[0] : '')
+              || 'Instructor';
+
+            if (item.SupabaseId) {
+              acc[String(item.SupabaseId)] = displayName;
+            }
+            if (item.id) {
+              acc[String(item.id)] = displayName;
+            }
+            return acc;
+          }, {});
+        }
+      }
+
       setCourses(
         (data || []).map((course) => ({
           id: String(course.id),
           title: String(course.title || ''),
+          author: instructorMap[String(course.instructor_id || '')] || 'Instructor',
           category: String(course.category || 'General'),
           level: String(course.level || 'All Levels'),
+          tag: Number(course.price ?? 0) === 0 ? 'FREE' : 'PAID',
           image: 'bg-gradient-to-br from-secondary to-sky',
         })),
       );
@@ -64,8 +100,8 @@ export default function CoursesPage() {
     <div className="flex min-h-screen flex-col bg-white">
       <section className="bg-[#0F1720] py-16 text-white">
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-          <h1 className="mb-4 text-4xl font-bold sm:text-5xl">My Courses</h1>
-          <p className="text-lg text-gray-100">Manage courses you created.</p>
+          <h1 className="mb-4 text-4xl font-bold sm:text-5xl">Courses</h1>
+          <p className="text-lg text-gray-100">Browse all uploaded courses, review their details, and open lesson video content.</p>
         </div>
       </section>
 
@@ -96,10 +132,10 @@ export default function CoursesPage() {
                   key={course.id}
                   id={course.id}
                   title={course.title}
-                  author="You"
+                  author={course.author}
                   category={course.category}
                   level={course.level}
-                  tag="MINE"
+                  tag={course.tag}
                   image={course.image}
                 />
               ))}

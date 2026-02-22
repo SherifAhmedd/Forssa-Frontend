@@ -43,17 +43,27 @@ export default function DashboardPage() {
                 const mapped: DashboardCourse[] = await Promise.all(
                     coursesData.map(async (c) => {
                         // Fetch instructor name
-                        let authorName = 'Forssa Instructor';
+                        let authorName = 'Instructor';
                         if (c.instructor_id) {
-                            const { data: userData } = await supabase
+                            let { data: userData } = await supabase
                                 .from('Users')
                                 .select('FullName, Email')
                                 .eq('SupabaseId', c.instructor_id)
                                 .single();
+
+                            if (!userData) {
+                                const { data: userByInternalId } = await supabase
+                                    .from('Users')
+                                    .select('FullName, Email')
+                                    .eq('id', String(c.instructor_id))
+                                    .single();
+                                userData = userByInternalId;
+                            }
+
                             if (userData) {
-                                authorName = userData.FullName
+                                authorName = userData.FullName?.trim()
                                     || (userData.Email ? userData.Email.split('@')[0] : null)
-                                    || 'Forssa Instructor';
+                                    || 'Instructor';
                             }
                         }
 

@@ -5,6 +5,7 @@ import { notFound, useParams } from 'next/navigation';
 import { CourseDetails } from '@/components/courses/CourseDetails';
 import { createClient } from '@/utils/supabase/client';
 import { Course } from '@/data/courses';
+import { formatCourseDuration, formatLessonDuration, getLessonDurationSeconds } from '@/utils/courseDuration';
 
 const supabase = createClient();
 
@@ -32,23 +33,32 @@ export default function CourseDetailedPage() {
 
             // Fetch instructor details
             let instructorInfo = {
-                fullName: 'Forssa Instructor',
+                fullName: 'Instructor',
                 bio: '',
                 avatarUrl: ''
             };
 
             if (courseData.instructor_id) {
-                const { data: userData } = await supabase
+                let { data: userData } = await supabase
                     .from('Users')
                     .select('SupabaseId, FullName, Bio, AvatarUrl, Email')
-                    .eq('SupabaseId', courseData.instructor_id)
+                    .eq('SupabaseId', String(courseData.instructor_id))
                     .single();
+
+                if (!userData) {
+                    const { data: userByInternalId } = await supabase
+                        .from('Users')
+                        .select('SupabaseId, FullName, Bio, AvatarUrl, Email')
+                        .eq('id', String(courseData.instructor_id))
+                        .single();
+                    userData = userByInternalId;
+                }
 
                 if (userData) {
                     // Use FullName if set, otherwise fall back to the part before @ in email
-                    const displayName = userData.FullName
+                    const displayName = userData.FullName?.trim()
                         || (userData.Email ? userData.Email.split('@')[0] : null)
-                        || 'Forssa Instructor';
+                        || 'Instructor';
                     instructorInfo = {
                         fullName: displayName,
                         bio: userData.Bio || '',
@@ -67,20 +77,32 @@ export default function CourseDetailedPage() {
                 (modulesData || []).map(async (moduleRow, moduleIndex) => {
                     const { data: lessonsData } = await supabase
                         .from('lessons')
-                        .select('id, title, position')
+                        .select('*')
                         .eq('module_id', moduleRow.id)
                         .order('position', { ascending: true });
+
+                    const normalizedLessons = (lessonsData || []).map((lessonRow, lessonIndex) => {
+                        const seconds = getLessonDurationSeconds(lessonRow as Record<string, any>);
+                        return {
+                            id: String(lessonRow.id),
+                            title: String(lessonRow.title || `Lesson ${lessonIndex + 1}`),
+                            duration: formatLessonDuration(seconds),
+                            seconds,
+                        };
+                    });
 
                     return {
                         id: String(moduleRow.id),
                         title: String(moduleRow.title || `Module ${moduleIndex + 1}`),
-                        lessons: (lessonsData || []).map((lessonRow, lessonIndex) => ({
-                            id: String(lessonRow.id),
-                            title: String(lessonRow.title || `Lesson ${lessonIndex + 1}`),
-                            duration: '00:00',
-                        })),
+                        lessons: normalizedLessons.map(({ seconds, ...lesson }) => lesson),
+                        moduleSeconds: normalizedLessons.reduce((acc, lesson) => acc + lesson.seconds, 0),
                     };
                 }),
+            );
+
+            const totalCourseSeconds = mappedModules.reduce(
+                (courseAcc, moduleItem) => courseAcc + (moduleItem as any).moduleSeconds,
+                0,
             );
 
             const mappedCourse: Course = {
@@ -92,7 +114,7 @@ export default function CourseDetailedPage() {
                 price: Number(courseData.price ?? 0),
                 rating: 4.8,
                 studentCount: 15420,
-                duration: '42h',
+                duration: formatCourseDuration(totalCourseSeconds),
                 category: 'General',
                 level: 'All Levels',
                 tag: Number(courseData.price ?? 0) === 0 ? 'FREE' : 'PAID',

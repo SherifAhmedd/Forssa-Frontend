@@ -23,18 +23,34 @@ export function FeaturedCourses() {
 
             if (!error && data) {
                 // Fetch instructor names
-                const instructorIds = [...new Set(data.map(c => c.instructor_id).filter(Boolean))];
+                const instructorIds = [...new Set(data.map(c => String(c.instructor_id || '')).filter(Boolean))];
                 let instructorMap: Record<string, string> = {};
 
                 if (instructorIds.length > 0) {
-                    const { data: userData } = await supabase
+                    const { data: usersBySupabaseId } = await supabase
                         .from('Users')
-                        .select('SupabaseId, FullName')
+                        .select('id, SupabaseId, FullName, Email')
                         .in('SupabaseId', instructorIds);
 
-                    if (userData) {
-                        instructorMap = userData.reduce((acc: any, user: any) => {
-                            acc[user.SupabaseId] = user.FullName;
+                    const { data: usersByInternalId } = await supabase
+                        .from('Users')
+                        .select('id, SupabaseId, FullName, Email')
+                        .in('id', instructorIds);
+
+                    const mergedUsers = [...(usersBySupabaseId || []), ...(usersByInternalId || [])];
+
+                    if (mergedUsers.length > 0) {
+                        instructorMap = mergedUsers.reduce((acc: any, user: any) => {
+                            const displayName = user.FullName?.trim()
+                                || (user.Email ? String(user.Email).split('@')[0] : '')
+                                || 'Instructor';
+
+                            if (user.SupabaseId) {
+                                acc[String(user.SupabaseId)] = displayName;
+                            }
+                            if (user.id) {
+                                acc[String(user.id)] = displayName;
+                            }
                             return acc;
                         }, {});
                     }
@@ -43,7 +59,7 @@ export function FeaturedCourses() {
                 setCourses(data.map(c => ({
                     id: c.id,
                     title: c.title,
-                    author: instructorMap[c.instructor_id] || 'Forssa Instructor',
+                    author: instructorMap[String(c.instructor_id || '')] || 'Instructor',
                     category: String(c.category || 'General'),
                     level: String(c.level || 'All Levels'),
                     tag: Number(c.price ?? 0) === 0 ? 'FREE' : 'PAID',

@@ -49,20 +49,31 @@ export default function LearningPage() {
 
             // Fetch instructor details separately to avoid join issues
             if (courseData.instructor_id) {
-                const { data: userData } = await supabase
+                let { data: userData } = await supabase
                     .from('Users')
                     .select('SupabaseId, FullName, Bio, AvatarUrl, Email')
-                    .eq('SupabaseId', courseData.instructor_id)
+                    .eq('SupabaseId', String(courseData.instructor_id))
                     .single();
 
+                if (!userData) {
+                    const { data: userByInternalId } = await supabase
+                        .from('Users')
+                        .select('SupabaseId, FullName, Bio, AvatarUrl, Email')
+                        .eq('id', String(courseData.instructor_id))
+                        .single();
+                    userData = userByInternalId;
+                }
+
                 if (userData) {
-                    const displayName = userData.FullName
+                    const displayName = userData.FullName?.trim()
                         || (userData.Email ? userData.Email.split('@')[0] : null)
-                        || 'Forssa Instructor';
+                        || 'Instructor';
 
                     courseData.instructor = {
+                        id: userData.SupabaseId,
                         full_name: displayName,
-                        bio: userData.Bio || ''
+                        bio: userData.Bio || '',
+                        avatar_url: userData.AvatarUrl || ''
                     };
                 }
             }
@@ -332,6 +343,14 @@ export default function LearningPage() {
                                                         <p className="text-slate-500 text-xs font-medium">Course Instructor</p>
                                                     </div>
                                                 </div>
+                                                {course?.instructor?.id && (
+                                                    <Link
+                                                        href={`/student/instructors/${course.instructor.id}`}
+                                                        className="mt-3 inline-block text-xs font-bold uppercase tracking-widest text-primary hover:text-primary-hover"
+                                                    >
+                                                        View profile
+                                                    </Link>
+                                                )}
                                                 {course?.instructor?.bio && (
                                                     <p className="text-slate-500 text-xs mt-4 leading-relaxed line-clamp-2 italic">
                                                         "{course.instructor.bio}"

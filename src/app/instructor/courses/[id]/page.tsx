@@ -5,6 +5,7 @@ import { notFound, useParams } from 'next/navigation';
 import { CourseDetails } from '@/components/courses/CourseDetails';
 import { createClient } from '@/utils/supabase/client';
 import { Course } from '@/data/courses';
+import { formatCourseDuration, formatLessonDuration, getLessonDurationSeconds } from '@/utils/courseDuration';
 
 export default function CourseDetailedPage() {
     const params = useParams();
@@ -31,21 +32,30 @@ export default function CourseDetailedPage() {
 
             // Fetch instructor details
             let instructorInfo = {
-                fullName: 'Forssa Instructor',
+                fullName: 'Instructor',
                 bio: '',
                 avatarUrl: ''
             };
 
             if (courseData.instructor_id) {
-                const { data: userData } = await supabase
+                let { data: userData } = await supabase
                     .from('Users')
-                    .select('SupabaseId, FullName, Bio, AvatarUrl')
-                    .eq('SupabaseId', courseData.instructor_id)
+                    .select('SupabaseId, FullName, Bio, AvatarUrl, Email')
+                    .eq('SupabaseId', String(courseData.instructor_id))
                     .single();
+
+                if (!userData) {
+                    const { data: userByInternalId } = await supabase
+                        .from('Users')
+                        .select('SupabaseId, FullName, Bio, AvatarUrl, Email')
+                        .eq('id', String(courseData.instructor_id))
+                        .single();
+                    userData = userByInternalId;
+                }
 
                 if (userData) {
                     instructorInfo = {
-                        fullName: userData.FullName || 'Forssa Instructor',
+                        fullName: userData.FullName?.trim() || (userData.Email ? userData.Email.split('@')[0] : null) || 'Instructor',
                         bio: userData.Bio || '',
                         avatarUrl: userData.AvatarUrl || ''
                     };
@@ -62,35 +72,47 @@ export default function CourseDetailedPage() {
                 (modulesData || []).map(async (moduleRow, moduleIndex) => {
                     const { data: lessonsData } = await supabase
                         .from('lessons')
-                        .select('id, title, position, video_url')
+                        .select('*')
                         .eq('module_id', moduleRow.id)
                         .order('position', { ascending: true });
 
+                    const normalizedLessons = (lessonsData || []).map((lessonRow, lessonIndex) => {
+                        const seconds = getLessonDurationSeconds(lessonRow as Record<string, any>);
+                        return {
+                            id: lessonIndex + 1,
+                            title: String(lessonRow.title || `Lesson ${lessonIndex + 1}`),
+                            duration: formatLessonDuration(seconds),
+                            videoUrl: lessonRow.video_url,
+                            seconds,
+                        };
+                    });
 
                     return {
                         id: moduleIndex + 1,
                         title: String(moduleRow.title || `Module ${moduleIndex + 1}`),
-                        lessons: (lessonsData || []).map((lessonRow, lessonIndex) => ({
-                            id: lessonIndex + 1,
-                            title: String(lessonRow.title || `Lesson ${lessonIndex + 1}`),
-                            duration: '00:00',
-                            videoUrl: lessonRow.video_url,
-                        })),
+                        lessons: normalizedLessons.map(({ seconds, ...lesson }) => lesson),
+                        moduleSeconds: normalizedLessons.reduce((acc, lesson) => acc + lesson.seconds, 0),
                     };
                 }),
             );
 
+            const totalCourseSeconds = mappedModules.reduce(
+                (courseAcc, moduleItem) => courseAcc + (moduleItem as any).moduleSeconds,
+                0,
+            );
+
 
             const mappedCourse: Course = {
-                id: 0,
+                id: String(courseData.id),
                 title: String(courseData.title || ''),
                 author: instructorInfo.fullName,
                 authorBio: instructorInfo.bio,
                 authorAvatar: instructorInfo.avatarUrl,
+                instructorId: String(courseData.instructor_id || ''),
                 price: Number(courseData.price ?? 0),
                 rating: 4.8,
                 studentCount: 15420,
-                duration: '42h',
+                duration: formatCourseDuration(totalCourseSeconds),
                 category: String(courseData.category || 'General'),
                 level: String(courseData.level || 'All Levels'),
                 tag: Number(courseData.price ?? 0) === 0 ? 'FREE' : 'PAID',
