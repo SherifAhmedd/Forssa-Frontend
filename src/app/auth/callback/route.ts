@@ -40,7 +40,19 @@ export async function GET(request: Request) {
 
       if (!error && sessionData) {
         const { data: { user } } = await supabase.auth.getUser()
-        const role = user?.user_metadata?.role
+
+        // Get role from metadata or from query params (passed from signup)
+        let role = user?.user_metadata?.role
+        const roleFromParam = searchParams.get('role') as 'student' | 'instructor' | null
+
+        if (!role && roleFromParam) {
+          console.log('Role found in query params but not in metadata, updating user:', roleFromParam)
+          // Update user metadata with the role from signup
+          await supabase.auth.updateUser({
+            data: { role: roleFromParam }
+          })
+          role = roleFromParam
+        }
 
         // --- NEW: Sync User with .NET Backend ---
         try {
