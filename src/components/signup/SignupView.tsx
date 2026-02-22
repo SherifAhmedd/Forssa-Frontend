@@ -142,7 +142,10 @@ export default function SignupView() {
                         </button>
                     </div>
 
-                    <SocialLogins redirectTo="/student/dashboard" />
+                    <SocialLogins
+                        role={role}
+                        redirectTo={role === 'instructor' ? '/instructor/dashboard' : '/student/dashboard'}
+                    />
 
                     <div className="relative mb-5 text-center text-xs font-medium after:absolute after:inset-x-0 after:top-1/2 after:-z-10 after:h-px after:bg-slate-200">
                         <span className="bg-white px-4 text-slate-400">or with email</span>

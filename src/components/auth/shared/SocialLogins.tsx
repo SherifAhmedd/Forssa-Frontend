@@ -7,9 +7,10 @@ import { createClient } from '@/utils/supabase/client';
 
 interface SocialLoginsProps {
     redirectTo?: string;
+    role?: 'student' | 'instructor';
 }
 
-export default function SocialLogins({ redirectTo = '/' }: SocialLoginsProps) {
+export default function SocialLogins({ redirectTo = '/', role }: SocialLoginsProps) {
     const [isLoadingGoogle, setIsLoadingGoogle] = useState(false);
     const [isLoadingMicrosoft, setIsLoadingMicrosoft] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -20,10 +21,14 @@ export default function SocialLogins({ redirectTo = '/' }: SocialLoginsProps) {
             setIsLoadingGoogle(true);
             setError(null);
 
+            const finalRedirectTo = role
+                ? `${window.location.origin}/auth/callback?next=${redirectTo}&role=${role}`
+                : `${window.location.origin}/auth/callback?next=${redirectTo}`;
+
             const { data, error } = await supabase.auth.signInWithOAuth({
                 provider: 'google',
                 options: {
-                    redirectTo: `${window.location.origin}/auth/callback?next=${redirectTo}`,
+                    redirectTo: finalRedirectTo,
                     queryParams: {
                         access_type: 'offline',
                         prompt: 'consent',
@@ -59,10 +64,14 @@ export default function SocialLogins({ redirectTo = '/' }: SocialLoginsProps) {
             setError(null);
             console.log('Starting Microsoft OAuth...');
 
+            const finalRedirectTo = role
+                ? `${window.location.origin}/auth/callback?next=${redirectTo}&role=${role}`
+                : `${window.location.origin}/auth/callback?next=${redirectTo}`;
+
             const { data, error } = await supabase.auth.signInWithOAuth({
                 provider: 'azure',
                 options: {
-                    redirectTo: `${window.location.origin}/auth/callback?next=${redirectTo}`,
+                    redirectTo: finalRedirectTo,
                     scopes: 'email',
                     skipBrowserRedirect: false,
                 },
@@ -82,16 +91,16 @@ export default function SocialLogins({ redirectTo = '/' }: SocialLoginsProps) {
             if (data?.url) {
                 let redirectUrl = data.url;
                 console.log('Original redirect URL:', redirectUrl);
-                
+
                 // Fix malformed URLs if Supabase returns ttps:// instead of https://
                 if (redirectUrl.includes('ttps://') && !redirectUrl.startsWith('https://')) {
                     // Find and fix the malformed part
                     redirectUrl = redirectUrl.replace(/([^h])ttps:\/\//g, '$1https://');
                     console.warn('Fixed malformed URL in response:', redirectUrl);
                 }
-                
+
                 console.log('Redirecting to Microsoft OAuth:', redirectUrl);
-                
+
                 // Use a timeout to ensure state is saved before redirect
                 setTimeout(() => {
                     window.location.href = redirectUrl;
