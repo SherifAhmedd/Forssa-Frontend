@@ -1,15 +1,16 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
     LuStar, LuUsers, LuClock, LuCirclePlay,
     LuCircleCheck, LuChevronDown, LuChevronUp,
-    LuDownload, LuLayoutGrid, LuGraduationCap, LuFileText, LuLock, LuPlay
+    LuDownload, LuLayoutGrid, LuGraduationCap, LuFileText, LuLock, LuPlay, LuExternalLink
 } from 'react-icons/lu';
 import { Course } from '@/data/courses';
 import { createClient } from '@/utils/supabase/client';
+import { formatCourseDuration } from '@/utils/courseDuration';
 
 interface CourseDetailsProps {
     course: Course;
@@ -22,10 +23,19 @@ export function CourseDetails({ course }: CourseDetailsProps) {
     const [isEnrolling, setIsEnrolling] = useState(false);
     const [isInstructor, setIsInstructor] = useState(false);
     const router = useRouter();
+    const pathname = usePathname() || '';
+    const isInstructorRoute = pathname.startsWith('/instructor');
     const supabase = createClient();
 
     useEffect(() => {
         let isMounted = true;
+
+        if (isInstructorRoute) {
+            setIsInstructor(true);
+            setIsEnrolled(true);
+            setIsCheckingEnrollment(false);
+            return () => { isMounted = false; };
+        }
 
         const timeoutId = setTimeout(() => {
             if (isMounted && isCheckingEnrollment) {
@@ -96,9 +106,25 @@ export function CourseDetails({ course }: CourseDetailsProps) {
 
         checkStatus();
         return () => { isMounted = false; clearTimeout(timeoutId); };
-    }, [course.id, course.instructorId, (course as any).instructor_id]);
+    }, [course.id, course.instructorId, (course as any).instructor_id, isInstructorRoute]);
+
+    const firstLessonVideoUrl = course.modules
+        .flatMap((moduleItem) => moduleItem.lessons)
+        .map((lessonItem) => (lessonItem as any).videoUrl)
+        .find((videoUrl) => typeof videoUrl === 'string' && videoUrl.trim().length > 0);
 
     const handleEnroll = async () => {
+        if (isInstructorRoute) {
+            if (firstLessonVideoUrl) {
+                window.open(firstLessonVideoUrl, '_blank', 'noopener,noreferrer');
+                return;
+            }
+
+            const curriculumSection = document.getElementById('course-curriculum');
+            curriculumSection?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            return;
+        }
+
         // Absolute bypass for instructor or already enrolled
         if (isInstructor || isEnrolled) {
             router.push(`/student/courses/${course.id}/learn`);
@@ -150,6 +176,22 @@ export function CourseDetails({ course }: CourseDetailsProps) {
         }
     };
 
+    const computedDurationFromLessons = formatCourseDuration(
+        course.modules.reduce((courseAcc, moduleItem) => {
+            return courseAcc + moduleItem.lessons.reduce((moduleAcc, lessonItem) => {
+                const [a = '0', b = '0', c] = String(lessonItem.duration || '').split(':');
+                if (c !== undefined) {
+                    return moduleAcc + Number(a) * 3600 + Number(b) * 60 + Number(c);
+                }
+                return moduleAcc + Number(a) * 60 + Number(b);
+            }, 0);
+        }, 0),
+    );
+
+    const displayDuration = course.duration || computedDurationFromLessons;
+    const instructorProfileBasePath = isInstructorRoute ? '/instructor/instructors' : '/student/instructors';
+    const instructorBio = String(course.authorBio || '').trim();
+
     return (
         <div className="min-h-screen bg-slate-50 relative">
             {/* Hero Section with Dynamic Background */}
@@ -183,7 +225,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <LuClock className="h-4 w-4" />
-                                    <span>{course.duration || (typeof course.id === 'number' && course.id % 2 === 0 ? '42h' : '36h')}</span>
+                                    <span>{displayDuration}</span>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <LuLayoutGrid className="h-4 w-4" />
@@ -197,7 +239,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                         </div>
 
                         {/* Curriculum Section */}
-                        <section className="bg-white rounded-2xl p-8 shadow-sm border border-slate-100">
+                        <section id="course-curriculum" className="bg-white rounded-2xl p-8 shadow-sm border border-slate-100">
                             <div className="flex items-center justify-between mb-8">
                                 <h2 className="text-2xl font-bold text-secondary">Course Curriculum</h2>
                                 <span className="text-sm font-medium text-slate-500">
@@ -234,7 +276,19 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                                             </div>
                                                             <div className="flex items-center gap-4">
                                                                 <span className="text-[13px] font-medium text-slate-400">{lesson.duration}</span>
-                                                                <LuLock className="h-4 w-4 text-slate-300" />
+                                                                {isInstructorRoute && (lesson as any).videoUrl ? (
+                                                                    <a
+                                                                        href={String((lesson as any).videoUrl)}
+                                                                        target="_blank"
+                                                                        rel="noopener noreferrer"
+                                                                        className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary-hover"
+                                                                    >
+                                                                        View Content
+                                                                        <LuExternalLink className="h-3.5 w-3.5" />
+                                                                    </a>
+                                                                ) : (
+                                                                    <LuLock className="h-4 w-4 text-slate-300" />
+                                                                )}
                                                             </div>
                                                         </div>
                                                     ))}
@@ -270,8 +324,16 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                     <h3 className="text-xl font-bold text-secondary">{course.author}</h3>
                                     <p className="text-slate-500 font-medium">Instructor • {(course.studentCount || 0).toLocaleString()} students</p>
                                     <p className="text-sm text-slate-400 mt-1 max-w-md">
-                                        {course.authorBio || `Passionate educator and professional with years of experience in ${course.category}.`}
+                                        {instructorBio || 'This instructor has not added a bio yet.'}
                                     </p>
+                                    {course.instructorId && (
+                                        <Link
+                                            href={`${instructorProfileBasePath}/${course.instructorId}`}
+                                            className="mt-2 inline-block text-sm font-semibold text-primary hover:text-primary-hover"
+                                        >
+                                            View profile
+                                        </Link>
+                                    )}
                                 </div>
                             </div>
                         </section>
@@ -302,7 +364,9 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                     disabled={isCheckingEnrollment || isEnrolling}
                                     className="w-full bg-emerald-500 text-white font-bold py-4 rounded-2xl shadow-lg shadow-emerald-500/20 hover:bg-emerald-600 transition-all active:scale-[0.98] disabled:opacity-70 flex items-center justify-center gap-2"
                                 >
-                                    {isCheckingEnrollment ? (
+                                    {isInstructorRoute ? (
+                                        "View Content"
+                                    ) : isCheckingEnrollment ? (
                                         "Checking..."
                                     ) : isEnrolling ? (
                                         "Enrolling..."
