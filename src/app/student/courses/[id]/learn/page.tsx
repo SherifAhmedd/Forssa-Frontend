@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { notFound, useParams } from 'next/navigation';
 import { createClient } from '@/utils/supabase/client';
-import { LuPlay, LuChevronLeft, LuMonitor, LuChevronRight, LuChevronDown, LuChevronUp, LuLock, LuInfo, LuDownload, LuPenLine, LuFolderOpen } from 'react-icons/lu';
+import { LuPlay, LuChevronLeft, LuMonitor, LuChevronRight, LuChevronDown, LuChevronUp, LuLock, LuInfo, LuDownload, LuPenLine, LuFolderOpen, LuCircleCheck } from 'react-icons/lu';
 import Link from 'next/link';
 
 interface Lesson {
@@ -11,6 +11,7 @@ interface Lesson {
     title: string;
     video_url: string | null;
     position: number;
+    duration?: string;
 }
 
 interface Module {
@@ -28,6 +29,10 @@ export default function LearningPage() {
     const [loading, setLoading] = useState(true);
     const [notFoundState, setNotFoundState] = useState(false);
     const [activeTab, setActiveTab] = useState<'overview' | 'resources' | 'notes'>('overview');
+    const [completedLessons, setCompletedLessons] = useState<Set<string>>(new Set());
+    const [noteContent, setNoteContent] = useState('');
+    const [isSavingNote, setIsSavingNote] = useState(false);
+    const [isTogglingComplete, setIsTogglingComplete] = useState(false);
     const supabase = createClient();
 
     useEffect(() => {
@@ -105,9 +110,35 @@ export default function LearningPage() {
 
             setModules(mappedModules);
 
+            // Fetch progress and notes
+            const { data: { user } } = await supabase.auth.getUser();
+            if (user) {
+                // Fetch internal user ID
+                const { data: userDataRecord } = await supabase
+                    .from('Users')
+                    .select('id')
+                    .eq('SupabaseId', user.id)
+                    .maybeSingle();
+
+                const internalUserId = userDataRecord?.id || user.id;
+
+                // Fetch completed lessons
+                const { data: progressData } = await supabase
+                    .from('lesson_progress')
+                    .select('lesson_id')
+                    .eq('user_id', internalUserId)
+                    .eq('is_completed', true);
+
+                if (progressData) {
+                    setCompletedLessons(new Set(progressData.map(p => p.lesson_id)));
+                }
+            }
+
             // Set initial video
             if (mappedModules.length > 0 && mappedModules[0].lessons.length > 0) {
-                setActiveLesson(mappedModules[0].lessons[0]);
+                const firstLesson = mappedModules[0].lessons[0];
+                setActiveLesson(firstLesson);
+                fetchNote(firstLesson.id);
             }
 
             setLoading(false);
@@ -147,8 +178,126 @@ export default function LearningPage() {
         }
     };
 
+    const fetchNote = async (lessonId: string) => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+
+        // Fetch internal user ID
+        const { data: userDataRecord } = await supabase
+            .from('Users')
+            .select('id')
+            .eq('SupabaseId', user.id)
+            .maybeSingle();
+
+        const internalUserId = userDataRecord?.id || user.id;
+
+        const { data: noteData } = await supabase
+            .from('lesson_notes')
+            .select('content')
+            .eq('user_id', internalUserId)
+            .eq('lesson_id', lessonId)
+            .maybeSingle();
+
+        setNoteContent(noteData?.content || '');
+    };
+
+    const handleSaveNote = async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user || !activeLesson) return;
+
+        setIsSavingNote(true);
+
+        // Fetch internal user ID
+        const { data: userDataRecord } = await supabase
+            .from('Users')
+            .select('id')
+            .eq('SupabaseId', user.id)
+            .maybeSingle();
+
+        const internalUserId = userDataRecord?.id || user.id;
+
+        const { error } = await supabase
+            .from('lesson_notes')
+            .upsert({
+                user_id: internalUserId,
+                lesson_id: activeLesson.id,
+                content: noteContent,
+                updated_at: new Date().toISOString()
+            }, { onConflict: 'user_id,lesson_id' });
+
+        if (error) console.error('Save note error:', error.message);
+        setIsSavingNote(false);
+    };
+
+    const handleToggleComplete = async (lessonId: string, e?: React.MouseEvent) => {
+        if (e) e.stopPropagation();
+
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+
+        setIsTogglingComplete(true);
+
+        // Fetch internal user ID
+        const { data: userDataRecord } = await supabase
+            .from('Users')
+            .select('id')
+            .eq('SupabaseId', user.id)
+            .maybeSingle();
+
+        const internalUserId = userDataRecord?.id || user.id;
+        const isCurrentlyCompleted = completedLessons.has(lessonId);
+
+        if (isCurrentlyCompleted) {
+            const { error } = await supabase
+                .from('lesson_progress')
+                .delete()
+                .eq('user_id', internalUserId)
+                .eq('lesson_id', lessonId);
+
+            if (!error) {
+                const newCompleted = new Set(completedLessons);
+                newCompleted.delete(lessonId);
+                setCompletedLessons(newCompleted);
+            }
+        } else {
+            const { error } = await supabase
+                .from('lesson_progress')
+                .upsert({
+                    user_id: internalUserId,
+                    lesson_id: lessonId,
+                    is_completed: true,
+                    completed_at: new Date().toISOString()
+                }, { onConflict: 'user_id,lesson_id' });
+
+            if (!error) {
+                const newCompleted = new Set(completedLessons);
+                newCompleted.add(lessonId);
+                setCompletedLessons(newCompleted);
+            }
+        }
+        setIsTogglingComplete(false);
+    };
+
+    const handleLessonClick = (lesson: Lesson) => {
+        setActiveLesson(lesson);
+        fetchNote(lesson.id);
+    };
+
     if (notFoundState) return notFound();
-    if (loading) return <div className="min-h-screen flex items-center justify-center bg-slate-900 text-white">Loading your classroom...</div>;
+    if (loading) return (
+        <div className="min-h-screen flex flex-col items-center justify-center bg-white text-slate-900">
+            <div className="flex flex-col items-center gap-4 animate-in fade-in zoom-in duration-500">
+                <div className="relative">
+                    <div className="h-12 w-12 rounded-full border-4 border-slate-100"></div>
+                    <div className="absolute top-0 h-12 w-12 rounded-full border-4 border-primary border-t-transparent animate-spin"></div>
+                </div>
+                <div className="flex flex-col items-center">
+                    <h3 className="text-lg font-bold">Setting up your classroom</h3>
+                    <p className="text-sm text-slate-400 font-medium">Preparing your learning experience...</p>
+                </div>
+            </div>
+        </div>
+    );
 
     return (
         <div className="h-screen bg-slate-50 flex flex-col overflow-hidden">
@@ -203,19 +352,24 @@ export default function LearningPage() {
                                             {module.lessons.map((lesson) => (
                                                 <button
                                                     key={lesson.id}
-                                                    onClick={() => setActiveLesson(lesson)}
+                                                    onClick={() => handleLessonClick(lesson)}
                                                     className={`w-full flex items-center gap-4 px-6 py-4 text-left transition-all relative ${activeLesson?.id === lesson.id
                                                         ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/20'
                                                         : 'text-slate-600 hover:bg-slate-100'
                                                         }`}
                                                 >
-                                                    <div className={`p-1.5 rounded-lg ${activeLesson?.id === lesson.id ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-500'
-                                                        }`}>
-                                                        <LuPlay className={`h-3 w-3 ${activeLesson?.id === lesson.id ? 'fill-white' : 'fill-slate-500'}`} />
+                                                    <div className={`p-1.5 rounded-lg flex items-center justify-center transition-all ${completedLessons.has(lesson.id)
+                                                        ? 'bg-emerald-500 text-white'
+                                                        : activeLesson?.id === lesson.id
+                                                            ? 'bg-white/20 text-white/40'
+                                                            : 'bg-slate-100 text-slate-300'
+                                                        }`}
+                                                    >
+                                                        <LuCircleCheck className={`h-4 w-4 ${completedLessons.has(lesson.id) ? 'animate-in zoom-in duration-300' : ''}`} />
                                                     </div>
                                                     <div className="flex-1">
                                                         <p className="text-sm font-bold line-clamp-1">{lesson.title}</p>
-                                                        <p className={`text-[10px] font-black uppercase tracking-widest ${activeLesson?.id === lesson.id ? 'text-white/70' : 'text-slate-400'}`}>0:00 • Video</p>
+                                                        <p className={`text-[10px] font-black uppercase tracking-widest ${activeLesson?.id === lesson.id ? 'text-white/70' : 'text-slate-400'}`}>{lesson.duration || '0:00'} • Video</p>
                                                     </div>
                                                     {activeLesson?.id === lesson.id && (
                                                         <div className="absolute right-0 top-0 bottom-0 w-1.5 bg-white/30"></div>
@@ -239,6 +393,7 @@ export default function LearningPage() {
                                 key={activeLesson.video_url}
                                 src={activeLesson.video_url}
                                 controls
+                                onEnded={() => handleToggleComplete(activeLesson.id)}
                                 className="h-full w-full"
                                 controlsList="nodownload"
                             />
@@ -265,7 +420,7 @@ export default function LearningPage() {
                                 <h2 className="text-2xl sm:text-3xl font-black text-slate-900 leading-tight">{activeLesson?.title}</h2>
                             </div>
 
-                            <div className="flex items-center gap-3">
+                            <div className="flex flex-wrap items-center gap-3">
                                 <button
                                     onClick={handlePrevious}
                                     disabled={currentIndex <= 0}
@@ -351,11 +506,6 @@ export default function LearningPage() {
                                                         View profile
                                                     </Link>
                                                 )}
-                                                {course?.instructor?.bio && (
-                                                    <p className="text-slate-500 text-xs mt-4 leading-relaxed line-clamp-2 italic">
-                                                        "{course.instructor.bio}"
-                                                    </p>
-                                                )}
                                             </div>
                                         </div>
                                     </div>
@@ -395,17 +545,32 @@ export default function LearningPage() {
 
                             {activeTab === 'notes' && (
                                 <div className="animate-in fade-in slide-in-from-bottom-2 duration-500">
-                                    <div className="bg-slate-50 border border-slate-100 rounded-3xl p-8 text-center">
-                                        <div className="h-16 w-16 bg-white border border-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-sm">
-                                            <LuPenLine className="h-8 w-8 text-slate-200" />
+                                    <div className="bg-slate-50 border border-slate-100 rounded-3xl p-8">
+                                        <div className="flex items-center justify-between mb-6">
+                                            <div className="flex items-center gap-4">
+                                                <div className="h-12 w-12 bg-white border border-slate-100 rounded-2xl flex items-center justify-center shadow-sm">
+                                                    <LuPenLine className="h-6 w-6 text-primary" />
+                                                </div>
+                                                <div>
+                                                    <h3 className="text-slate-900 font-bold text-lg">My Study Notes</h3>
+                                                    <p className="text-slate-500 text-sm">Notes are private and saved automatically to your profile.</p>
+                                                </div>
+                                            </div>
+                                            <button
+                                                onClick={handleSaveNote}
+                                                disabled={isSavingNote}
+                                                className="bg-primary text-white px-6 py-2.5 rounded-xl font-bold text-sm transition-all hover:bg-primary-hover disabled:opacity-50"
+                                            >
+                                                {isSavingNote ? 'Saving...' : 'Save Notes'}
+                                            </button>
                                         </div>
-                                        <h3 className="text-slate-900 font-bold text-lg mb-2">My Study Notes</h3>
-                                        <p className="text-slate-500 max-w-sm mx-auto mb-8 text-sm">
-                                            Take notes while you watch. They will be saved to your profile for future review.
-                                        </p>
-                                        <button className="bg-slate-900 text-white px-8 py-3 rounded-2xl font-black text-sm uppercase tracking-widest hover:bg-slate-800 transition-all">
-                                            Start Taking Notes
-                                        </button>
+
+                                        <textarea
+                                            value={noteContent}
+                                            onChange={(e) => setNoteContent(e.target.value)}
+                                            placeholder="Start typing your notes for this lesson..."
+                                            className="w-full min-h-[300px] bg-white border border-slate-200 rounded-2xl p-6 text-slate-700 focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all resize-none shadow-sm"
+                                        />
                                     </div>
                                 </div>
                             )}

@@ -18,82 +18,161 @@ interface DashboardCourse {
 
 export default function DashboardPage() {
     const [studentName, setStudentName] = useState('Student');
+    const [stats, setStats] = useState([
+        { label: 'Study Streak', value: '0 days', icon: LuFlame, color: 'text-orange-500', bg: 'bg-orange-50', dots: true, activeDots: 0 },
+        { label: 'Courses', value: '0', icon: LuBookOpen, color: 'text-green-500', bg: 'bg-green-50' },
+        { label: 'Certificates', value: '0', icon: LuMedal, color: 'text-blue-500', bg: 'bg-blue-50' },
+        { label: 'Hours Learned', value: '0h', icon: LuClock, color: 'text-secondary', bg: 'bg-slate-100' },
+    ]);
+    const [learningPath, setLearningPath] = useState<{ course: any, progress: number, completedCount: number, totalCount: number } | null>(null);
     const [continueCourses, setContinueCourses] = useState<DashboardCourse[]>([]);
-    const [loadingCourses, setLoadingCourses] = useState(true);
+    const [loading, setLoading] = useState(true);
     const supabase = createClient();
 
     useEffect(() => {
-        const loadUser = async () => {
+        const loadDashboardData = async () => {
+            setLoading(true);
             const { data: { user } } = await supabase.auth.getUser();
-            if (user) {
-                setStudentName(user.user_metadata?.full_name || user.email?.split('@')[0] || 'Student');
+            if (!user) {
+                setLoading(false);
+                return;
             }
-        };
 
-        const loadCourses = async () => {
-            setLoadingCourses(true);
+            console.log('--- Dashboard Debug ---');
+            console.log('Supabase User ID:', user.id);
 
-            const { data: coursesData } = await supabase
-                .from('courses')
-                .select('id, title, description, instructor_id, price, category, level')
-                .order('created_at', { ascending: false })
-                .limit(3);
+            // 0. Fetch internal user record
+            const { data: userDataRecord, error: userError } = await supabase
+                .from('Users')
+                .select('id, FullName, Email')
+                .eq('SupabaseId', user.id)
+                .maybeSingle();
 
-            if (coursesData && coursesData.length > 0) {
-                const mapped: DashboardCourse[] = await Promise.all(
-                    coursesData.map(async (c) => {
-                        // Fetch instructor name
-                        let authorName = 'Instructor';
-                        if (c.instructor_id) {
-                            let { data: userData } = await supabase
+            if (userError || !userDataRecord) {
+                console.error('Internal user not found for ID:', user.id, userError);
+                // Fallback to student name from metadata if record not found
+                setStudentName(user.user_metadata?.full_name || user.email?.split('@')[0] || 'Student');
+                setLoading(false);
+                return;
+            }
+
+            const internalUserId = userDataRecord.id;
+            console.log('Internal User ID:', internalUserId);
+            setStudentName(userDataRecord.FullName || user.user_metadata?.full_name || user.email?.split('@')[0] || 'Student');
+
+            // 1. Fetch Enrollments
+            const { data: enrollments, error: enrollError } = await supabase
+                .from('enrollments')
+                .select('course_id, created_at')
+                .eq('student_id', internalUserId);
+
+            if (enrollError) console.error('Enrollment fetch error:', enrollError);
+            console.log('Enrollments found:', enrollments?.length || 0);
+
+            const enrolledCourseIds = (enrollments || []).map(e => e.course_id);
+
+            // 2. Fetch Progress
+            const { data: progress, error: progressError } = await supabase
+                .from('lesson_progress')
+                .select('lesson_id, completed_at')
+                .eq('user_id', internalUserId)
+                .eq('is_completed', true);
+
+            if (progressError) console.error('Progress fetch error:', progressError);
+            console.log('Lessons completed:', progress?.length || 0);
+
+            // 3. Fetch Enrolled Courses detail
+            if (enrolledCourseIds.length > 0) {
+                const { data: coursesData } = await supabase
+                    .from('courses')
+                    .select('id, title, instructor_id, price, category, level')
+                    .in('id', enrolledCourseIds);
+
+                if (coursesData) {
+                    const mapped: DashboardCourse[] = await Promise.all(
+                        coursesData.map(async (c) => {
+                            let authorName = 'Instructor';
+                            const { data: userData } = await supabase
                                 .from('Users')
                                 .select('FullName, Email')
-                                .eq('SupabaseId', c.instructor_id)
-                                .single();
-
-                            if (!userData) {
-                                const { data: userByInternalId } = await supabase
-                                    .from('Users')
-                                    .select('FullName, Email')
-                                    .eq('id', String(c.instructor_id))
-                                    .single();
-                                userData = userByInternalId;
-                            }
+                                .or(`SupabaseId.eq.${c.instructor_id},id.eq.${c.instructor_id}`)
+                                .maybeSingle();
 
                             if (userData) {
-                                authorName = userData.FullName?.trim()
-                                    || (userData.Email ? userData.Email.split('@')[0] : null)
-                                    || 'Instructor';
+                                authorName = userData.FullName?.trim() || userData.Email?.split('@')[0] || 'Instructor';
                             }
-                        }
 
-                        return {
-                            id: c.id,
-                            title: c.title || 'Untitled Course',
-                            author: authorName,
-                            category: c.category || 'General',
-                            level: c.level || 'All Levels',
-                            tag: Number(c.price ?? 0) === 0 ? 'FREE' : 'PAID',
-                            image: 'bg-gradient-to-br from-secondary to-sky',
-                        };
-                    })
-                );
-                setContinueCourses(mapped);
+                            return {
+                                id: c.id,
+                                title: c.title || 'Untitled Course',
+                                author: authorName,
+                                category: c.category || 'General',
+                                level: c.level || 'All Levels',
+                                tag: Number(c.price ?? 0) === 0 ? 'FREE' : 'PAID',
+                                image: 'bg-gradient-to-br from-secondary to-sky',
+                            };
+                        })
+                    );
+                    setContinueCourses(mapped);
+
+                    // Calculate Learning Path (Last Enrolled)
+                    const lastEnrollment = enrollments?.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+                    if (lastEnrollment) {
+                        const currentLearningCourse = coursesData.find(c => c.id === lastEnrollment.course_id);
+                        if (currentLearningCourse) {
+                            // Get all lessons for this course to calculate progress
+                            const { data: modules } = await supabase.from('modules').select('id').eq('course_id', currentLearningCourse.id);
+                            const moduleIds = (modules || []).map(m => m.id);
+                            const { data: allLessons } = await supabase.from('lessons').select('id').in('module_id', moduleIds);
+
+                            const totalLessonsForCourse = allLessons?.length || 0;
+                            const completedLessonsForCourse = (progress || []).filter(p => allLessons?.some(l => l.id === p.lesson_id)).length;
+                            const progressPercent = totalLessonsForCourse > 0 ? Math.round((completedLessonsForCourse / totalLessonsForCourse) * 100) : 0;
+
+                            setLearningPath({
+                                course: currentLearningCourse,
+                                progress: progressPercent,
+                                completedCount: completedLessonsForCourse,
+                                totalCount: totalLessonsForCourse
+                            });
+                        }
+                    }
+                }
+
+                // 4. Calculate Stats
+                // Hours Learned
+                const completedLessonIds = (progress || []).map(p => p.lesson_id);
+                let totalMinutes = 0;
+                if (completedLessonIds.length > 0) {
+                    const { data: lessons } = await supabase.from('lessons').select('duration').in('id', completedLessonIds);
+                    (lessons || []).forEach(l => {
+                        const parts = (l.duration || '0:00').split(':');
+                        if (parts.length === 2) {
+                            totalMinutes += parseInt(parts[0]) + (parseInt(parts[1]) / 60);
+                        } else if (parts.length === 3) {
+                            totalMinutes += (parseInt(parts[0]) * 60) + parseInt(parts[1]) + (parseInt(parts[2]) / 60);
+                        }
+                    });
+                }
+                const totalHours = Math.round(totalMinutes / 60);
+
+                // Streak calculation (simple version)
+                const completionDates = (progress || []).map(p => new Date(p.completed_at).toDateString());
+                const uniqueDates = Array.from(new Set(completionDates)).length;
+
+                setStats([
+                    { label: 'Study Streak', value: `${uniqueDates} days`, icon: LuFlame, color: 'text-orange-500', bg: 'bg-orange-50', dots: true, activeDots: Math.min(uniqueDates, 6) },
+                    { label: 'Courses', value: enrolledCourseIds.length.toString(), icon: LuBookOpen, color: 'text-green-500', bg: 'bg-green-50' },
+                    { label: 'Certificates', value: '0', icon: LuMedal, color: 'text-blue-500', bg: 'bg-blue-50' },
+                    { label: 'Hours Learned', value: totalHours > 0 ? `${totalHours}h` : (totalMinutes >= 1 ? `${Math.round(totalMinutes)}m` : `${Math.round(totalMinutes * 60)}s`), icon: LuClock, color: 'text-secondary', bg: 'bg-slate-100' },
+                ]);
             }
 
-            setLoadingCourses(false);
+            setLoading(false);
         };
 
-        loadUser();
-        loadCourses();
+        loadDashboardData();
     }, [supabase]);
-
-    const stats = [
-        { label: 'Study Streak', value: '12 days', icon: LuFlame, color: 'text-orange-500', bg: 'bg-orange-50', dots: true },
-        { label: 'Courses', value: '3', icon: LuBookOpen, color: 'text-green-500', bg: 'bg-green-50' },
-        { label: 'Certificates', value: '2', icon: LuMedal, color: 'text-blue-500', bg: 'bg-blue-50' },
-        { label: 'Hours Learned', value: '48h', icon: LuClock, color: 'text-secondary', bg: 'bg-slate-100' },
-    ];
 
     return (
         <div className="flex min-h-screen flex-col bg-slate-50/50">
@@ -109,8 +188,8 @@ export default function DashboardPage() {
                 <div className="container mx-auto px-4 sm:px-6 lg:px-8">
                     {/* Stats Grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-                        {stats.map((stat, idx) => (
-                            <div key={idx} className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
+                        {stats.map((stat: any, idx) => (
+                            <div key={idx} className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm transition-all hover:shadow-md">
                                 <div className="flex items-center gap-3 mb-4">
                                     <div className={`p-2 rounded-lg ${stat.bg}`}>
                                         <stat.icon className={`h-5 w-5 ${stat.color}`} />
@@ -121,7 +200,7 @@ export default function DashboardPage() {
                                 {stat.dots && (
                                     <div className="flex gap-1">
                                         {[1, 2, 3, 4, 5, 6].map((i) => (
-                                            <div key={i} className={`h-2 w-2 rounded-full ${i <= 5 ? 'bg-emerald-500' : 'bg-slate-200'}`} />
+                                            <div key={i} className={`h-2 w-2 rounded-full ${i <= (stat.activeDots || 0) ? 'bg-emerald-500' : 'bg-slate-200'}`} />
                                         ))}
                                     </div>
                                 )}
@@ -130,27 +209,34 @@ export default function DashboardPage() {
                     </div>
 
                     {/* Learning Path Section */}
-                    <div className="bg-[#F0FDF4] p-8 rounded-2xl border border-emerald-100 mb-12">
-                        <div className="flex items-center justify-between mb-4">
-                            <div className="flex items-center gap-3">
-                                <div className="bg-emerald-500 p-2 rounded-full">
-                                    <LuTarget className="h-5 w-5 text-white" />
+                    {learningPath && (
+                        <div className="bg-[#F0FDF4] p-8 rounded-2xl border border-emerald-100 mb-12 animate-in fade-in slide-in-from-bottom-4 duration-700">
+                            <div className="flex items-center justify-between mb-4">
+                                <div className="flex items-center gap-3">
+                                    <div className="bg-emerald-500 p-2 rounded-full">
+                                        <LuTarget className="h-5 w-5 text-white" />
+                                    </div>
+                                    <h2 className="text-xl font-bold text-secondary">Your Learning Path</h2>
                                 </div>
-                                <h2 className="text-xl font-bold text-secondary">Your Learning Path</h2>
+                                <span className={`px-3 py-1 rounded-full text-xs font-bold ${learningPath.progress === 100 ? 'bg-emerald-500 text-white' : 'bg-emerald-100 text-emerald-700'}`}>
+                                    {learningPath.progress === 100 ? 'Completed' : 'In Progress'}
+                                </span>
                             </div>
-                            <span className="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-xs font-bold">In Progress</span>
-                        </div>
 
-                        <p className="text-slate-600 mb-6 font-medium">Web Development: Start from zero → Job ready</p>
+                            <p className="text-slate-600 mb-6 font-medium">{learningPath.course.title}</p>
 
-                        <div className="w-full bg-secondary h-2.5 rounded-full overflow-hidden mb-3">
-                            <div className="bg-emerald-500 h-full w-[45%]" />
-                        </div>
+                            <div className="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden mb-3">
+                                <div
+                                    className="bg-emerald-500 h-full transition-all duration-1000 ease-out"
+                                    style={{ width: `${learningPath.progress}%` }}
+                                />
+                            </div>
 
-                        <div className="text-sm font-semibold text-slate-400">
-                            45% complete • 4 of 8 milestones reached
+                            <div className="text-sm font-semibold text-slate-400">
+                                {learningPath.progress}% complete • {learningPath.completedCount} of {learningPath.totalCount} lessons reached
+                            </div>
                         </div>
-                    </div>
+                    )}
 
                     {/* Continue Learning Grid */}
                     <div className="mb-8 flex items-center justify-between">
@@ -160,10 +246,10 @@ export default function DashboardPage() {
                         </Link>
                     </div>
 
-                    {loadingCourses ? (
+                    {loading ? (
                         <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3 mb-12">
                             {[1, 2, 3].map((i) => (
-                                <div key={i} className="h-64 rounded-2xl bg-slate-100 animate-pulse" />
+                                <div key={i} className="h-64 rounded-2xl bg-white border border-slate-100 animate-pulse" />
                             ))}
                         </div>
                     ) : continueCourses.length === 0 ? (
@@ -186,4 +272,3 @@ export default function DashboardPage() {
         </div>
     );
 }
-
