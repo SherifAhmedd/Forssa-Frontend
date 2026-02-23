@@ -34,7 +34,7 @@ export default function LearningPage() {
     const [noteContent, setNoteContent] = useState('');
     const [isSavingNote, setIsSavingNote] = useState(false);
     const [isTogglingComplete, setIsTogglingComplete] = useState(false);
-    const [isCertificateLoading, setIsCertificateLoading] = useState(false);
+    const [certificateLoadingMode, setCertificateLoadingMode] = useState<'view' | 'download' | null>(null);
     const [certificateError, setCertificateError] = useState('');
     const supabase = createClient();
 
@@ -286,6 +286,35 @@ export default function LearningPage() {
         setIsSavingNote(false);
     };
 
+    const markLessonComplete = async (lessonId: string) => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+
+        // Fetch internal user ID
+        const { data: userDataRecord } = await supabase
+            .from('Users')
+            .select('id')
+            .eq('SupabaseId', user.id)
+            .maybeSingle();
+
+        const internalUserId = userDataRecord?.id || user.id;
+
+        const { error } = await supabase
+            .from('lesson_progress')
+            .upsert({
+                user_id: internalUserId,
+                lesson_id: lessonId,
+                is_completed: true,
+                completed_at: new Date().toISOString()
+            }, { onConflict: 'user_id,lesson_id' });
+
+        if (!error) {
+            const newCompleted = new Set(completedLessons);
+            newCompleted.add(lessonId);
+            setCompletedLessons(newCompleted);
+        }
+    };
+
     const handleToggleComplete = async (lessonId: string, e?: React.MouseEvent) => {
         if (e) e.stopPropagation();
 
@@ -294,7 +323,6 @@ export default function LearningPage() {
 
         setIsTogglingComplete(true);
 
-        // Fetch internal user ID
         const { data: userDataRecord } = await supabase
             .from('Users')
             .select('id')
@@ -317,20 +345,7 @@ export default function LearningPage() {
                 setCompletedLessons(newCompleted);
             }
         } else {
-            const { error } = await supabase
-                .from('lesson_progress')
-                .upsert({
-                    user_id: internalUserId,
-                    lesson_id: lessonId,
-                    is_completed: true,
-                    completed_at: new Date().toISOString()
-                }, { onConflict: 'user_id,lesson_id' });
-
-            if (!error) {
-                const newCompleted = new Set(completedLessons);
-                newCompleted.add(lessonId);
-                setCompletedLessons(newCompleted);
-            }
+            await markLessonComplete(lessonId);
         }
         setIsTogglingComplete(false);
     };
@@ -340,23 +355,6 @@ export default function LearningPage() {
         fetchNote(lesson.id);
     };
 
-    const openCertificateBlob = (blob: Blob, mode: 'view' | 'download') => {
-        const blobUrl = URL.createObjectURL(blob);
-
-        if (mode === 'view') {
-            window.open(blobUrl, '_blank', 'noopener,noreferrer');
-            window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
-            return;
-        }
-
-        const link = document.createElement('a');
-        link.href = blobUrl;
-        link.download = `${String(course?.title || 'certificate').replace(/\s+/g, '-').toLowerCase()}-certificate.pdf`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
-    };
 
     const extractCertificateUrl = (payload: any, mode: 'view' | 'download') => {
         const source = payload || {};
@@ -426,8 +424,17 @@ export default function LearningPage() {
     const handleCertificateAction = async (mode: 'view' | 'download') => {
         if (!isCourseCompleted || !course?.id) return;
 
-        setIsCertificateLoading(true);
+        setCertificateLoadingMode(mode);
         setCertificateError('');
+
+        // Pre-open window for view mode to bypass async popup blocking
+        let viewWindow: Window | null = null;
+        if (mode === 'view') {
+            viewWindow = window.open('', '_blank');
+            if (viewWindow) {
+                viewWindow.document.write('<div style="font-family: sans-serif; height: 100vh; display: flex; align-items: center; justify-content: center; color: #64748b;">Generating your certificate...</div>');
+            }
+        }
 
         try {
             const proxyUrl = `/api/certificates/${encodeURIComponent(String(course.id))}?mode=${mode}`;
@@ -438,6 +445,7 @@ export default function LearningPage() {
             });
 
             if (!response.ok) {
+                if (viewWindow) viewWindow.close();
                 const errorPayload = await response.json().catch(() => null);
                 const upstreamBody = String(errorPayload?.upstream?.body || '').trim();
                 const upstreamStatus = errorPayload?.upstream?.status;
@@ -460,7 +468,20 @@ export default function LearningPage() {
             const contentType = response.headers.get('content-type') || '';
             if (contentType.includes('application/pdf') || contentType.includes('application/octet-stream')) {
                 const blob = await response.blob();
-                openCertificateBlob(blob, mode);
+                const blobUrl = URL.createObjectURL(blob);
+
+                if (mode === 'view' && viewWindow) {
+                    viewWindow.location.href = blobUrl;
+                } else if (mode === 'view') {
+                    window.open(blobUrl, '_blank');
+                } else {
+                    const link = document.createElement('a');
+                    link.href = blobUrl;
+                    link.download = `${String(course?.title || 'certificate').replace(/\s+/g, '-').toLowerCase()}-certificate.pdf`;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                }
                 return;
             }
 
@@ -471,9 +492,10 @@ export default function LearningPage() {
                 const htmlBlob = new Blob([rawBody], { type: 'text/html' });
                 const htmlBlobUrl = URL.createObjectURL(htmlBlob);
 
-                if (mode === 'view') {
-                    window.open(htmlBlobUrl, '_blank', 'noopener,noreferrer');
-                    window.setTimeout(() => URL.revokeObjectURL(htmlBlobUrl), 60_000);
+                if (mode === 'view' && viewWindow) {
+                    viewWindow.location.href = htmlBlobUrl;
+                } else if (mode === 'view') {
+                    window.open(htmlBlobUrl, '_blank');
                 } else {
                     const link = document.createElement('a');
                     link.href = htmlBlobUrl;
@@ -481,7 +503,6 @@ export default function LearningPage() {
                     document.body.appendChild(link);
                     link.click();
                     document.body.removeChild(link);
-                    window.setTimeout(() => URL.revokeObjectURL(htmlBlobUrl), 2000);
                 }
 
                 return;
@@ -496,14 +517,22 @@ export default function LearningPage() {
             })();
 
             if (!parsedPayload && /^https?:\/\//i.test(trimmedBody)) {
-                window.open(trimmedBody, '_blank', 'noopener,noreferrer');
+                if (mode === 'view' && viewWindow) {
+                    viewWindow.location.href = trimmedBody;
+                } else {
+                    window.open(trimmedBody, '_blank');
+                }
                 return;
             }
 
             const payload = parsedPayload || null;
             const fallbackUrl = extractCertificateUrl(payload, mode);
             if (fallbackUrl) {
-                window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+                if (mode === 'view' && viewWindow) {
+                    viewWindow.location.href = fallbackUrl;
+                } else {
+                    window.open(fallbackUrl, '_blank');
+                }
                 return;
             }
 
@@ -518,16 +547,31 @@ export default function LearningPage() {
                     bytes[index] = binary.charCodeAt(index);
                 }
                 const blob = new Blob([bytes], { type: base64Certificate.mimeType || 'application/pdf' });
-                openCertificateBlob(blob, mode);
+                const bUrl = URL.createObjectURL(blob);
+
+                if (mode === 'view' && viewWindow) {
+                    viewWindow.location.href = bUrl;
+                } else if (mode === 'view') {
+                    window.open(bUrl, '_blank');
+                } else {
+                    const link = document.createElement('a');
+                    link.href = bUrl;
+                    link.download = `${String(course?.title || 'certificate').replace(/\s+/g, '-').toLowerCase()}-certificate.pdf`;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                }
                 return;
             }
 
+            if (viewWindow) viewWindow.close();
             setCertificateError(payload?.message || rawBody || 'Certificate response was invalid.');
         } catch (error) {
+            if (viewWindow) viewWindow.close();
             console.error('Certificate action failed:', error);
             setCertificateError('Unable to load certificate right now.');
         } finally {
-            setIsCertificateLoading(false);
+            setCertificateLoadingMode(null);
         }
     };
 
@@ -641,7 +685,7 @@ export default function LearningPage() {
                                 key={activeLesson.video_url}
                                 src={activeLesson.video_url}
                                 controls
-                                onEnded={() => handleToggleComplete(activeLesson.id)}
+                                onEnded={() => markLessonComplete(activeLesson.id)}
                                 className="h-full w-full"
                                 controlsList="nodownload"
                             />
@@ -703,19 +747,27 @@ export default function LearningPage() {
                                 <div className="mt-4 flex flex-wrap items-center gap-3">
                                     <button
                                         onClick={() => handleCertificateAction('view')}
-                                        disabled={isCertificateLoading}
+                                        disabled={certificateLoadingMode !== null}
                                         className="inline-flex items-center gap-2 rounded-xl border border-primary/20 bg-white px-4 py-2.5 text-sm font-bold text-primary hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-60"
                                     >
-                                        <LuAward className="h-4 w-4" />
+                                        {certificateLoadingMode === 'view' ? (
+                                            <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
+                                        ) : (
+                                            <LuAward className="h-4 w-4" />
+                                        )}
                                         View Certificate
                                         <LuExternalLink className="h-3.5 w-3.5" />
                                     </button>
                                     <button
                                         onClick={() => handleCertificateAction('download')}
-                                        disabled={isCertificateLoading}
+                                        disabled={certificateLoadingMode !== null}
                                         className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
                                     >
-                                        <LuDownload className="h-4 w-4" />
+                                        {certificateLoadingMode === 'download' ? (
+                                            <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent"></div>
+                                        ) : (
+                                            <LuDownload className="h-4 w-4" />
+                                        )}
                                         Download Certificate
                                     </button>
                                 </div>
