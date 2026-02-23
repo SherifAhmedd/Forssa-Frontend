@@ -34,6 +34,7 @@ export default function SignupView() {
         const email = formData.get('email') as string;
         const password = formData.get('password') as string;
         const fullName = formData.get('fullname') as string;
+        const instructorPosition = role === 'instructor' ? formData.get('instructor_position') as string : undefined;
 
         const { data, error } = await supabase.auth.signUp({
             email,
@@ -42,6 +43,7 @@ export default function SignupView() {
                 data: {
                     full_name: fullName,
                     role: role,
+                    ...(instructorPosition && { instructor_position: instructorPosition })
                 },
                 emailRedirectTo: `${window.location.origin}/auth/callback`,
             },
@@ -144,7 +146,7 @@ export default function SignupView() {
 
                     <SocialLogins
                         role={role}
-                        redirectTo={role === 'instructor' ? '/instructor/dashboard' : '/student/dashboard'}
+                        redirectTo="/auth/role-selection"
                     />
 
                     <div className="relative mb-5 text-center text-xs font-medium after:absolute after:inset-x-0 after:top-1/2 after:-z-10 after:h-px after:bg-slate-200">
@@ -186,6 +188,17 @@ export default function SignupView() {
                                 required
                                 minLength={6}
                             />
+
+                            {role === 'instructor' && (
+                                <AuthInput
+                                    id="instructor_position"
+                                    name="instructor_position"
+                                    type="text"
+                                    label="Instructor Position"
+                                    placeholder="e.g. Senior Software Engineer"
+                                    required
+                                />
+                            )}
                         </div>
 
                         {/* Financial Aid Section - Only for Students */}
