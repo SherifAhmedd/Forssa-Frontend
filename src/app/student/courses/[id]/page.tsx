@@ -15,6 +15,37 @@ export default function CourseDetailedPage() {
     const [loading, setLoading] = useState(true);
     const [notFoundState, setNotFoundState] = useState(false);
 
+    const getVideoDurationSeconds = (videoUrl: string) => new Promise<number>((resolve) => {
+        if (!videoUrl) {
+            resolve(0);
+            return;
+        }
+
+        const video = document.createElement('video');
+        const timeoutId = window.setTimeout(() => {
+            cleanup();
+            resolve(0);
+        }, 8000);
+
+        const cleanup = () => {
+            window.clearTimeout(timeoutId);
+            video.removeAttribute('src');
+            video.load();
+        };
+
+        video.preload = 'metadata';
+        video.onloadedmetadata = () => {
+            const seconds = Number.isFinite(video.duration) ? Math.max(0, Math.round(video.duration)) : 0;
+            cleanup();
+            resolve(seconds);
+        };
+        video.onerror = () => {
+            cleanup();
+            resolve(0);
+        };
+        video.src = videoUrl;
+    });
+
     useEffect(() => {
         const loadCourse = async () => {
             const courseId = String(params.id);
@@ -81,21 +112,31 @@ export default function CourseDetailedPage() {
                         .eq('module_id', moduleRow.id)
                         .order('position', { ascending: true });
 
-                    const normalizedLessons = (lessonsData || []).map((lessonRow, lessonIndex) => {
-                        const seconds = getLessonDurationSeconds(lessonRow as Record<string, any>);
-                        return {
-                            id: String(lessonRow.id),
-                            title: String(lessonRow.title || `Lesson ${lessonIndex + 1}`),
-                            duration: formatLessonDuration(seconds),
-                            seconds,
-                        };
-                    });
+                    const normalizedLessons = await Promise.all(
+                        (lessonsData || []).map(async (lessonRow, lessonIndex) => {
+                            let seconds = getLessonDurationSeconds(lessonRow as Record<string, any>);
+
+                            if (seconds <= 0 && typeof lessonRow.video_url === 'string' && lessonRow.video_url.trim().length > 0) {
+                                seconds = await getVideoDurationSeconds(lessonRow.video_url);
+                            }
+
+                            return {
+                                id: String(lessonRow.id),
+                                title: String(lessonRow.title || `Lesson ${lessonIndex + 1}`),
+                                duration: formatLessonDuration(seconds),
+                                seconds,
+                            };
+                        }),
+                    );
 
                     return {
                         id: String(moduleRow.id),
                         title: String(moduleRow.title || `Module ${moduleIndex + 1}`),
                         lessons: normalizedLessons.map(({ seconds, ...lesson }) => lesson),
                         moduleSeconds: normalizedLessons.reduce((acc, lesson) => acc + lesson.seconds, 0),
+                        duration: formatCourseDuration(
+                            normalizedLessons.reduce((acc, lesson) => acc + lesson.seconds, 0),
+                        ),
                     };
                 }),
             );

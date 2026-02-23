@@ -2,7 +2,7 @@ function parseDurationStringToSeconds(value: string): number {
     const input = value.trim().toLowerCase();
     if (!input) return 0;
 
-    const hhmmss = input.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    const hhmmss = input.match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/);
     if (hhmmss) {
         const first = Number(hhmmss[1]);
         const second = Number(hhmmss[2]);

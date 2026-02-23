@@ -3,8 +3,9 @@
 import { useEffect, useState } from 'react';
 import { notFound, useParams } from 'next/navigation';
 import { createClient } from '@/utils/supabase/client';
-import { LuPlay, LuChevronLeft, LuMonitor, LuChevronRight, LuChevronDown, LuChevronUp, LuLock, LuInfo, LuDownload, LuPenLine, LuFolderOpen, LuCircleCheck } from 'react-icons/lu';
+import { LuPlay, LuChevronLeft, LuMonitor, LuChevronRight, LuChevronDown, LuChevronUp, LuLock, LuInfo, LuDownload, LuPenLine, LuFolderOpen, LuCircleCheck, LuAward, LuExternalLink } from 'react-icons/lu';
 import Link from 'next/link';
+import { formatLessonDuration, getLessonDurationSeconds } from '@/utils/courseDuration';
 
 interface Lesson {
     id: string;
@@ -33,7 +34,45 @@ export default function LearningPage() {
     const [noteContent, setNoteContent] = useState('');
     const [isSavingNote, setIsSavingNote] = useState(false);
     const [isTogglingComplete, setIsTogglingComplete] = useState(false);
+    const [isCertificateLoading, setIsCertificateLoading] = useState(false);
+    const [certificateError, setCertificateError] = useState('');
     const supabase = createClient();
+
+    const totalLessons = modules.reduce((acc, moduleItem) => acc + moduleItem.lessons.length, 0);
+    const completedCount = modules.flatMap((moduleItem) => moduleItem.lessons).filter((lessonItem) => completedLessons.has(lessonItem.id)).length;
+    const completionPercent = totalLessons > 0 ? Math.round((completedCount / totalLessons) * 100) : 0;
+    const isCourseCompleted = totalLessons > 0 && completedCount >= totalLessons;
+
+    const getVideoDurationSeconds = (videoUrl: string) => new Promise<number>((resolve) => {
+        if (!videoUrl) {
+            resolve(0);
+            return;
+        }
+
+        const video = document.createElement('video');
+        const timeoutId = window.setTimeout(() => {
+            cleanup();
+            resolve(0);
+        }, 8000);
+
+        const cleanup = () => {
+            window.clearTimeout(timeoutId);
+            video.removeAttribute('src');
+            video.load();
+        };
+
+        video.preload = 'metadata';
+        video.onloadedmetadata = () => {
+            const seconds = Number.isFinite(video.duration) ? Math.max(0, Math.round(video.duration)) : 0;
+            cleanup();
+            resolve(seconds);
+        };
+        video.onerror = () => {
+            cleanup();
+            resolve(0);
+        };
+        video.src = videoUrl;
+    });
 
     useEffect(() => {
         const loadContent = async () => {
@@ -99,10 +138,28 @@ export default function LearningPage() {
                         .eq('module_id', mod.id)
                         .order('position', { ascending: true });
 
+                    const normalizedLessons = await Promise.all(
+                        (lessonsData || []).map(async (lessonRow, lessonIndex) => {
+                            let seconds = getLessonDurationSeconds(lessonRow as Record<string, any>);
+
+                            if (seconds <= 0 && typeof lessonRow.video_url === 'string' && lessonRow.video_url.trim().length > 0) {
+                                seconds = await getVideoDurationSeconds(lessonRow.video_url);
+                            }
+
+                            return {
+                                id: String(lessonRow.id),
+                                title: String(lessonRow.title || `Lesson ${lessonIndex + 1}`),
+                                video_url: lessonRow.video_url ? String(lessonRow.video_url) : null,
+                                position: Number(lessonRow.position ?? lessonIndex + 1),
+                                duration: formatLessonDuration(seconds),
+                            };
+                        }),
+                    );
+
                     return {
-                        id: mod.id,
-                        title: mod.title,
-                        lessons: lessonsData || [],
+                        id: String(mod.id),
+                        title: String(mod.title || `Module ${idx + 1}`),
+                        lessons: normalizedLessons,
                         isOpen: idx === 0
                     };
                 })
@@ -283,6 +340,197 @@ export default function LearningPage() {
         fetchNote(lesson.id);
     };
 
+    const openCertificateBlob = (blob: Blob, mode: 'view' | 'download') => {
+        const blobUrl = URL.createObjectURL(blob);
+
+        if (mode === 'view') {
+            window.open(blobUrl, '_blank', 'noopener,noreferrer');
+            window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+            return;
+        }
+
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = `${String(course?.title || 'certificate').replace(/\s+/g, '-').toLowerCase()}-certificate.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+    };
+
+    const extractCertificateUrl = (payload: any, mode: 'view' | 'download') => {
+        const source = payload || {};
+        const nested = [source.data, source.result, source.payload].filter(Boolean);
+
+        const candidates = mode === 'view'
+            ? [source.viewUrl, source.view_url, source.url, source.certificateUrl, source.certificate_url]
+            : [source.downloadUrl, source.download_url, source.url, source.certificateUrl, source.certificate_url];
+
+        nested.forEach((item) => {
+            candidates.push(
+                item?.viewUrl,
+                item?.view_url,
+                item?.downloadUrl,
+                item?.download_url,
+                item?.url,
+                item?.certificateUrl,
+                item?.certificate_url,
+            );
+        });
+
+        const matched = candidates.find((value) => typeof value === 'string' && /^https?:\/\//i.test(value.trim()));
+        return matched ? String(matched).trim() : null;
+    };
+
+    const extractBase64Certificate = (payload: any): { base64: string; mimeType: string } | null => {
+        const source = payload || {};
+        const nested = [source.data, source.result, source.payload].filter(Boolean);
+
+        const base64Candidates = [
+            source.base64,
+            source.fileBase64,
+            source.file_base64,
+            source.fileContent,
+            source.file_content,
+            source.fileContents,
+            source.file_contents,
+            ...nested.flatMap((item: any) => [
+                item?.base64,
+                item?.fileBase64,
+                item?.file_base64,
+                item?.fileContent,
+                item?.file_content,
+                item?.fileContents,
+                item?.file_contents,
+            ]),
+        ];
+
+        const contentTypeCandidates = [
+            source.contentType,
+            source.content_type,
+            source.mimeType,
+            source.mime_type,
+            ...nested.flatMap((item: any) => [item?.contentType, item?.content_type, item?.mimeType, item?.mime_type]),
+        ];
+
+        const rawBase64 = base64Candidates.find((value) => typeof value === 'string' && value.trim().length > 0);
+        if (!rawBase64) return null;
+
+        const matchedMime = contentTypeCandidates.find((value) => typeof value === 'string' && value.trim().length > 0);
+        return {
+            base64: String(rawBase64).trim(),
+            mimeType: matchedMime ? String(matchedMime).trim() : 'application/pdf',
+        };
+    };
+
+    const handleCertificateAction = async (mode: 'view' | 'download') => {
+        if (!isCourseCompleted || !course?.id) return;
+
+        setIsCertificateLoading(true);
+        setCertificateError('');
+
+        try {
+            const proxyUrl = `/api/certificates/${encodeURIComponent(String(course.id))}?mode=${mode}`;
+
+            const response = await fetch(proxyUrl, {
+                method: 'GET',
+                credentials: 'include',
+            });
+
+            if (!response.ok) {
+                const errorPayload = await response.json().catch(() => null);
+                const upstreamBody = String(errorPayload?.upstream?.body || '').trim();
+                const upstreamStatus = errorPayload?.upstream?.status;
+                const upstreamEndpoint = errorPayload?.upstream?.endpoint;
+
+                if (upstreamBody) {
+                    setCertificateError(
+                        `${errorPayload?.message || 'Certificate request failed.'}${upstreamStatus ? ` (upstream ${upstreamStatus})` : ''}: ${upstreamBody}`,
+                    );
+                } else if (upstreamEndpoint) {
+                    setCertificateError(
+                        `${errorPayload?.message || 'Certificate request failed.'}${upstreamStatus ? ` (upstream ${upstreamStatus})` : ''} at ${upstreamEndpoint}`,
+                    );
+                } else {
+                    setCertificateError(errorPayload?.message || 'Unable to download certificate right now.');
+                }
+                return;
+            }
+
+            const contentType = response.headers.get('content-type') || '';
+            if (contentType.includes('application/pdf') || contentType.includes('application/octet-stream')) {
+                const blob = await response.blob();
+                openCertificateBlob(blob, mode);
+                return;
+            }
+
+            const rawBody = await response.text();
+            const trimmedBody = rawBody.trim();
+
+            if (trimmedBody.startsWith('<!doctype html') || trimmedBody.startsWith('<html')) {
+                const htmlBlob = new Blob([rawBody], { type: 'text/html' });
+                const htmlBlobUrl = URL.createObjectURL(htmlBlob);
+
+                if (mode === 'view') {
+                    window.open(htmlBlobUrl, '_blank', 'noopener,noreferrer');
+                    window.setTimeout(() => URL.revokeObjectURL(htmlBlobUrl), 60_000);
+                } else {
+                    const link = document.createElement('a');
+                    link.href = htmlBlobUrl;
+                    link.download = `${String(course?.title || 'certificate').replace(/\s+/g, '-').toLowerCase()}-certificate.html`;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    window.setTimeout(() => URL.revokeObjectURL(htmlBlobUrl), 2000);
+                }
+
+                return;
+            }
+
+            const parsedPayload = (() => {
+                try {
+                    return JSON.parse(rawBody);
+                } catch {
+                    return null;
+                }
+            })();
+
+            if (!parsedPayload && /^https?:\/\//i.test(trimmedBody)) {
+                window.open(trimmedBody, '_blank', 'noopener,noreferrer');
+                return;
+            }
+
+            const payload = parsedPayload || null;
+            const fallbackUrl = extractCertificateUrl(payload, mode);
+            if (fallbackUrl) {
+                window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
+                return;
+            }
+
+            const base64Certificate = extractBase64Certificate(payload);
+            if (base64Certificate) {
+                const cleaned = base64Certificate.base64.includes(',')
+                    ? base64Certificate.base64.split(',')[1]
+                    : base64Certificate.base64;
+                const binary = atob(cleaned);
+                const bytes = new Uint8Array(binary.length);
+                for (let index = 0; index < binary.length; index += 1) {
+                    bytes[index] = binary.charCodeAt(index);
+                }
+                const blob = new Blob([bytes], { type: base64Certificate.mimeType || 'application/pdf' });
+                openCertificateBlob(blob, mode);
+                return;
+            }
+
+            setCertificateError(payload?.message || rawBody || 'Certificate response was invalid.');
+        } catch (error) {
+            console.error('Certificate action failed:', error);
+            setCertificateError('Unable to load certificate right now.');
+        } finally {
+            setIsCertificateLoading(false);
+        }
+    };
+
     if (notFoundState) return notFound();
     if (loading) return (
         <div className="min-h-screen flex flex-col items-center justify-center bg-white text-slate-900">
@@ -438,6 +686,44 @@ export default function LearningPage() {
                                     <LuChevronRight className="h-4 w-4 group-hover:translate-x-0.5 transition-transform" />
                                 </button>
                             </div>
+                        </div>
+
+                        <div className="mb-8 rounded-2xl border border-slate-100 bg-slate-50/60 p-5">
+                            <div className="flex items-center justify-between gap-3">
+                                <div>
+                                    <p className="text-xs font-black uppercase tracking-widest text-slate-400">Course Progress</p>
+                                    <p className="mt-1 text-sm font-semibold text-slate-600">{completionPercent}% complete • {completedCount} of {totalLessons} lessons</p>
+                                </div>
+                                <span className={`rounded-full px-3 py-1 text-xs font-bold ${isCourseCompleted ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-600'}`}>
+                                    {isCourseCompleted ? 'Completed' : 'In Progress'}
+                                </span>
+                            </div>
+
+                            {isCourseCompleted && (
+                                <div className="mt-4 flex flex-wrap items-center gap-3">
+                                    <button
+                                        onClick={() => handleCertificateAction('view')}
+                                        disabled={isCertificateLoading}
+                                        className="inline-flex items-center gap-2 rounded-xl border border-primary/20 bg-white px-4 py-2.5 text-sm font-bold text-primary hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                        <LuAward className="h-4 w-4" />
+                                        View Certificate
+                                        <LuExternalLink className="h-3.5 w-3.5" />
+                                    </button>
+                                    <button
+                                        onClick={() => handleCertificateAction('download')}
+                                        disabled={isCertificateLoading}
+                                        className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                        <LuDownload className="h-4 w-4" />
+                                        Download Certificate
+                                    </button>
+                                </div>
+                            )}
+
+                            {certificateError && (
+                                <p className="mt-3 text-xs font-semibold text-rose-500">{certificateError}</p>
+                            )}
                         </div>
 
                         {/* Tabs */}

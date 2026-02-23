@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
-import { useRouter } from 'next/navigation';
-import { LuCamera, LuSave, LuLinkedin, LuTwitter, LuFacebook, LuGlobe, LuLock, LuUser, LuMail, LuLink } from 'react-icons/lu';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { LuCamera, LuSave, LuLinkedin, LuTwitter, LuFacebook, LuGlobe, LuLock, LuUser, LuMail, LuLink, LuBriefcase } from 'react-icons/lu';
 import { createClient } from '@/utils/supabase/client';
 
 const DEFAULT_AVATAR = 'https://ui-avatars.com/api/?name=User&background=EEF2FF&color=312E81';
@@ -14,12 +14,16 @@ export default function EditProfilePage() {
     const [originalEmail, setOriginalEmail] = useState('');
     const [message, setMessage] = useState<string | null>(null);
     const router = useRouter();
+    const searchParams = useSearchParams();
     const supabase = createClient();
+    const redirectParam = searchParams.get('redirect');
+    const redirectAfterSave = redirectParam?.startsWith('/instructor/') ? redirectParam : null;
 
     const [formData, setFormData] = useState({
         name: '',
         email: '',
         username: '',
+        instructorPosition: '',
         bio: '',
         avatar: DEFAULT_AVATAR,
         currentPassword: '',
@@ -49,12 +53,31 @@ export default function EditProfilePage() {
                 ? socials.customLinks
                 : [''];
 
+            let instructorPosition = '';
+            let { data: userRecord } = await supabase
+                .from('Users')
+                .select('InstructorPosition')
+                .eq('SupabaseId', user.id)
+                .maybeSingle();
+
+            if (!userRecord) {
+                const fallbackRecord = await supabase
+                    .from('Users')
+                    .select('InstructorPosition')
+                    .eq('id', user.id)
+                    .maybeSingle();
+                userRecord = fallbackRecord.data || null;
+            }
+
+            instructorPosition = String((userRecord as any)?.InstructorPosition || '').trim();
+
             setOriginalEmail(user.email || '');
             setFormData((prev) => ({
                 ...prev,
                 name: metadata.full_name || '',
                 email: user.email || '',
                 username: metadata.username || '',
+                instructorPosition: instructorPosition || metadata.instructor_position || '',
                 bio: metadata.bio || '',
                 avatar: metadata.avatar_url || prev.avatar,
                 socials: {
@@ -113,6 +136,11 @@ export default function EditProfilePage() {
             return;
         }
 
+        if (!formData.instructorPosition.trim()) {
+            setMessage('Instructor position is required for instructors.');
+            return;
+        }
+
         setIsLoading(true);
 
         const { data: { session } } = await supabase.auth.getSession();
@@ -122,11 +150,31 @@ export default function EditProfilePage() {
             data: {
                 full_name: formData.name,
                 username: formData.username,
+                instructor_position: formData.instructorPosition,
                 bio: formData.bio,
                 avatar_url: formData.avatar,
                 socials: formData.socials,
             },
         });
+
+        if (!error) {
+            const normalizedPosition = formData.instructorPosition.trim();
+
+            const { data: updatedBySupabaseId, error: updateBySupabaseIdError } = await supabase
+                .from('Users')
+                .update({ InstructorPosition: normalizedPosition })
+                .eq('SupabaseId', (await supabase.auth.getUser()).data.user?.id || '')
+                .select('InstructorPosition')
+                .maybeSingle();
+
+            if (updateBySupabaseIdError || !updatedBySupabaseId) {
+                await supabase
+                    .from('Users')
+                    .update({ InstructorPosition: normalizedPosition })
+                    .eq('id', (await supabase.auth.getUser()).data.user?.id || '')
+                    .maybeSingle();
+            }
+        }
 
         if (!error && session?.access_token) {
             try {
@@ -140,6 +188,7 @@ export default function EditProfilePage() {
                     body: JSON.stringify({
                         fullName: formData.name,
                         username: formData.username,
+                        instructorPosition: formData.instructorPosition,
                         bio: formData.bio,
                         avatarUrl: formData.avatar
                     })
@@ -159,13 +208,20 @@ export default function EditProfilePage() {
             return;
         }
 
-        setMessage('Profile updated successfully!');
+        setMessage(redirectAfterSave ? 'Profile updated successfully! Redirecting...' : 'Profile updated successfully!');
         setFormData((prev) => ({
             ...prev,
             currentPassword: '',
             newPassword: '',
             confirmPassword: '',
         }));
+
+        if (redirectAfterSave) {
+            setTimeout(() => {
+                router.push(redirectAfterSave);
+                router.refresh();
+            }, 700);
+        }
     };
 
     return (
@@ -235,6 +291,20 @@ export default function EditProfilePage() {
                                         onChange={(e) => setFormData({ ...formData, username: e.target.value })}
                                         className="w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-900 placeholder-slate-400 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
                                     />
+                                </div>
+                                <div>
+                                    <label className="mb-2 block text-sm font-semibold text-slate-700">Instructor Position</label>
+                                    <div className="relative">
+                                        <LuBriefcase className="absolute left-4 top-3.5 h-5 w-5 text-slate-400" />
+                                        <input
+                                            type="text"
+                                            value={formData.instructorPosition}
+                                            onChange={(e) => setFormData({ ...formData, instructorPosition: e.target.value })}
+                                            className="w-full rounded-xl border border-slate-200 pl-11 pr-4 py-3 text-slate-900 placeholder-slate-400 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                            placeholder="e.g. Senior Full Stack Instructor"
+                                            required
+                                        />
+                                    </div>
                                 </div>
                                 <div className="md:col-span-2">
                                     <label className="mb-2 block text-sm font-semibold text-slate-700">Email Address</label>
