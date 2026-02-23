@@ -51,28 +51,48 @@ export default function InstructorDashboard() {
                 bio: metadata.bio || '',
             }));
 
-            // Fetch Stats from Backend
+            // Fetch Stats directly from Supabase for better performance
             try {
-                const { data: { session } } = await supabase.auth.getSession();
-                if (session?.access_token) {
-                    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
-                    const response = await fetch(`${apiUrl}/api/InstructorStats/me`, {
-                        headers: {
-                            'Authorization': `Bearer ${session.access_token}`,
-                        },
-                    });
-                    if (response.ok) {
-                        const data = await response.json();
-                        setStats({
-                            totalStudents: data.totalStudents,
-                            totalRevenue: data.totalRevenue,
-                            totalReviews: data.totalReviews,
-                        });
-                        setTotalCoursesCount(data.totalCourses);
+                // 1. Total Courses
+                const { data: instructorCourses, error: coursesStatsError } = await supabase
+                    .from('courses')
+                    .select('id, price')
+                    .eq('instructor_id', user.id);
+
+                if (!coursesStatsError && instructorCourses) {
+                    const courseCount = instructorCourses.length;
+                    const courseIds = instructorCourses.map(c => c.id);
+
+                    // 2. Total Students
+                    const { count: studentCount, error: enrollError } = await supabase
+                        .from('enrollments')
+                        .select('*', { count: 'exact', head: true })
+                        .in('course_id', courseIds);
+
+                    // 3. Total Revenue
+                    // Since Join isn't directly supported in a simple way for summing in client-side Supabase without RPC,
+                    // we'll fetch the enrollments and sum up based on the course prices we already have.
+                    // Or more efficiently, fetch course_id from enrollments.
+                    const { data: enrollmentsData } = await supabase
+                        .from('enrollments')
+                        .select('course_id')
+                        .in('course_id', courseIds);
+
+                    let revenue = 0;
+                    if (enrollmentsData) {
+                        const priceMap = new Map(instructorCourses.map(c => [c.id, Number(c.price || 0)]));
+                        revenue = enrollmentsData.reduce((acc, curr) => acc + (priceMap.get(curr.course_id) || 0), 0);
                     }
+
+                    setStats({
+                        totalStudents: studentCount || 0,
+                        totalRevenue: revenue,
+                        totalReviews: 0, // Placeholder
+                    });
+                    setTotalCoursesCount(courseCount);
                 }
             } catch (error) {
-                console.error('Error fetching instructor stats:', error);
+                console.error('Error calculating instructor stats:', error);
             } finally {
                 setIsLoadingStats(false);
             }

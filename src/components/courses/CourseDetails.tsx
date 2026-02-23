@@ -335,7 +335,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                 )}
                                 <div>
                                     <h3 className="text-xl font-bold text-secondary">{course.author}</h3>
-                                    <p className="text-slate-500 font-medium">Instructor • {(course.studentCount || 0).toLocaleString()} students</p>
+                                    <p className="text-slate-500 font-medium">{course.instructorPosition || 'Instructor'} • {(course.instructorTotalStudents || 0).toLocaleString()} students</p>
                                     <p className="text-sm text-slate-400 mt-1 max-w-md">
                                         {instructorBio || 'This instructor has not added a bio yet.'}
                                     </p>

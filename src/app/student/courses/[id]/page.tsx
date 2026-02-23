@@ -66,38 +66,38 @@ export default function CourseDetailedPage() {
             let instructorInfo = {
                 fullName: 'Instructor',
                 bio: '',
-                avatarUrl: ''
+                avatarUrl: '',
+                instructorPosition: 'Instructor'
             };
 
             if (courseData.instructor_id) {
                 let { data: userData } = await supabase
                     .from('Users')
-                    .select('SupabaseId, FullName, Bio, AvatarUrl, Email')
+                    .select('SupabaseId, FullName, Bio, AvatarUrl, Email, InstructorPosition')
                     .eq('SupabaseId', String(courseData.instructor_id))
                     .single();
 
                 if (!userData) {
                     const { data: userByInternalId } = await supabase
                         .from('Users')
-                        .select('SupabaseId, FullName, Bio, AvatarUrl, Email')
+                        .select('SupabaseId, FullName, Bio, AvatarUrl, Email, InstructorPosition')
                         .eq('id', String(courseData.instructor_id))
                         .single();
                     userData = userByInternalId;
                 }
 
                 if (userData) {
-                    // Use FullName if set, otherwise fall back to the part before @ in email
                     const displayName = userData.FullName?.trim()
                         || (userData.Email ? userData.Email.split('@')[0] : null)
                         || 'Instructor';
                     instructorInfo = {
                         fullName: displayName,
                         bio: userData.Bio || '',
-                        avatarUrl: userData.AvatarUrl || ''
+                        avatarUrl: userData.AvatarUrl || '',
+                        instructorPosition: userData.InstructorPosition || 'Instructor'
                     };
                 }
             }
-
             const { data: modulesData } = await supabase
                 .from('modules')
                 .select('id, title, position')
@@ -146,6 +146,30 @@ export default function CourseDetailedPage() {
                 0,
             );
 
+            // Fetch real enrollment count for this specific course
+            const { count: realEnrollmentCount } = await supabase
+                .from('enrollments')
+                .select('*', { count: 'exact', head: true })
+                .eq('course_id', courseId);
+
+            // Fetch instructor total students count using Supabase
+            let instructorTotalStudents = 0;
+            if (courseData.instructor_id) {
+                const { data: instructorCourses } = await supabase
+                    .from('courses')
+                    .select('id')
+                    .eq('instructor_id', courseData.instructor_id);
+
+                if (instructorCourses && instructorCourses.length > 0) {
+                    const courseIds = instructorCourses.map(c => c.id);
+                    const { count } = await supabase
+                        .from('enrollments')
+                        .select('*', { count: 'exact', head: true })
+                        .in('course_id', courseIds);
+                    instructorTotalStudents = count || 0;
+                }
+            }
+
             const mappedCourse: Course = {
                 id: String(courseData.id),
                 title: String(courseData.title || ''),
@@ -153,8 +177,10 @@ export default function CourseDetailedPage() {
                 authorBio: instructorInfo.bio,
                 authorAvatar: instructorInfo.avatarUrl,
                 price: Number(courseData.price ?? 0),
-                rating: 4.8,
-                studentCount: 15420,
+                rating: 0,
+                studentCount: realEnrollmentCount || 0,
+                instructorTotalStudents: instructorTotalStudents,
+                instructorPosition: instructorInfo.instructorPosition || 'Instructor',
                 duration: formatCourseDuration(totalCourseSeconds),
                 category: 'General',
                 level: 'All Levels',
