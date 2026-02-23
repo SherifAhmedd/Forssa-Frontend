@@ -128,16 +128,32 @@ export default function InstructorDashboard() {
             return;
         }
 
-        const { error } = await supabase
-            .from('courses')
-            .delete()
-            .eq('id', courseId);
+        try {
+            setIsLoadingStats(true);
 
-        if (error) {
-            alert(`Error deleting course: ${error.message}`);
-        } else {
+            // Get the JWT token from Supabase for authentication
+            const { data: { session } } = await supabase.auth.getSession();
+            const token = session?.access_token;
+
+            const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/Courses/${courseId}`, {
+                method: 'DELETE',
+                headers: {
+                    'Authorization': token ? `Bearer ${token}` : '',
+                }
+            });
+
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.message || 'Failed to delete course through backend');
+            }
+
             setMyCourses(myCourses.filter(c => c.id !== String(courseId)));
             setTotalCoursesCount(prev => Math.max(0, prev - 1));
+        } catch (err) {
+            console.error('Delete course error:', err);
+            alert(`Failed to delete course: ${err instanceof Error ? err.message : 'Unknown error'}`);
+        } finally {
+            setIsLoadingStats(false);
         }
     };
 

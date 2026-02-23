@@ -83,13 +83,21 @@ export function formatLessonDuration(totalSeconds: number): string {
 }
 
 export function formatCourseDuration(totalSeconds: number): string {
-    if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return '0h';
+    if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return '0s';
 
-    const totalMinutes = Math.round(totalSeconds / 60);
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = Math.floor(totalSeconds % 60);
 
-    if (minutes === 0) return `${hours}h`;
-    if (hours === 0) return `${minutes}m`;
-    return `${hours}h ${minutes}m`;
+    if (hours > 0) {
+        if (minutes === 0) return `${hours}h`;
+        return `${hours}h ${minutes}m`;
+    }
+
+    if (minutes > 0) {
+        if (seconds === 0) return `${minutes}m`;
+        return `${minutes}m ${seconds}s`;
+    }
+
+    return `${seconds}s`;
 }

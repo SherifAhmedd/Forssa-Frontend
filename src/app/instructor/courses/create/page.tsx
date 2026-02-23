@@ -9,6 +9,7 @@ import {
 import Link from 'next/link';
 import { createClient } from '@/utils/supabase/client';
 import { formatLessonDuration } from '@/utils/courseDuration';
+import { categories as courseCategories } from '@/data/courses';
 
 interface Lesson {
     id: string;
@@ -362,14 +363,6 @@ export default function CreateCoursePage() {
         }
     };
 
-    const categories = [
-        "Web Development",
-        "Mobile Development",
-        "Data Science",
-        "Design",
-        "Business",
-        "Marketing"
-    ];
 
     return (
         <div className="min-h-screen bg-slate-50 py-8">
@@ -453,8 +446,8 @@ export default function CreateCoursePage() {
                                                 required
                                             >
                                                 <option value="" disabled>Select a category</option>
-                                                {categories.map(cat => (
-                                                    <option key={cat} value={cat}>{cat}</option>
+                                                {courseCategories.filter(c => c.id !== 'all').map(cat => (
+                                                    <option key={cat.id} value={cat.label}>{cat.label}</option>
                                                 ))}
                                             </select>
                                         </div>

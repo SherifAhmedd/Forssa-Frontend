@@ -10,7 +10,7 @@ import {
 } from 'react-icons/lu';
 import { Course } from '@/data/courses';
 import { createClient } from '@/utils/supabase/client';
-import { formatCourseDuration } from '@/utils/courseDuration';
+import { formatCourseDuration, getLessonDurationSeconds } from '@/utils/courseDuration';
 
 interface CourseDetailsProps {
     course: Course;
@@ -191,11 +191,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
     const computedDurationFromLessons = formatCourseDuration(
         course.modules.reduce((courseAcc, moduleItem) => {
             return courseAcc + moduleItem.lessons.reduce((moduleAcc, lessonItem) => {
-                const [a = '0', b = '0', c] = String(lessonItem.duration || '').split(':');
-                if (c !== undefined) {
-                    return moduleAcc + Number(a) * 3600 + Number(b) * 60 + Number(c);
-                }
-                return moduleAcc + Number(a) * 60 + Number(b);
+                return moduleAcc + getLessonDurationSeconds(lessonItem as Record<string, any>);
             }, 0);
         }, 0),
     );
@@ -207,11 +203,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
         if (module.duration) return module.duration;
 
         const moduleSeconds = module.lessons.reduce((moduleAcc, lessonItem) => {
-            const [a = '0', b = '0', c] = String(lessonItem.duration || '').split(':');
-            if (c !== undefined) {
-                return moduleAcc + Number(a) * 3600 + Number(b) * 60 + Number(c);
-            }
-            return moduleAcc + Number(a) * 60 + Number(b);
+            return moduleAcc + getLessonDurationSeconds(lessonItem as Record<string, any>);
         }, 0);
 
         return formatCourseDuration(moduleSeconds);
