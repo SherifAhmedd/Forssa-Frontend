@@ -4,16 +4,18 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
     LuImage, LuSave, LuUpload, LuDollarSign, LuBookOpen, LuTag, LuType,
-    LuX, LuPlus, LuTrash, LuVideo, LuGripVertical, LuMonitor, LuChevronDown, LuChevronUp, LuFileVideo
+    LuX, LuPlus, LuTrash, LuVideo, LuGripVertical, LuMonitor, LuChevronDown, LuChevronUp, LuFileVideo, LuClock
 } from 'react-icons/lu';
 import Link from 'next/link';
 import { createClient } from '@/utils/supabase/client';
+import { formatLessonDuration } from '@/utils/courseDuration';
 
 interface Lesson {
     id: string;
     title: string;
     videoName: string | null;
     videoFile: File | null;
+    duration: string | null;
 }
 
 interface Module {
@@ -46,7 +48,7 @@ export default function CreateCoursePage() {
             id: 'mod-1',
             title: 'Introduction',
             lessons: [
-                { id: 'les-1', title: 'Course Overview', videoName: null, videoFile: null }
+                { id: 'les-1', title: 'Course Overview', videoName: null, videoFile: null, duration: null }
             ],
             isOpen: true
         }
@@ -88,6 +90,7 @@ export default function CreateCoursePage() {
             title: 'New Lesson',
             videoName: null,
             videoFile: null,
+            duration: null,
         };
         setModules(modules.map(m =>
             m.id === moduleId ? { ...m, lessons: [...m.lessons, newLesson], isOpen: true } : m
@@ -112,14 +115,39 @@ export default function CreateCoursePage() {
         ));
     };
 
-    const handleVideoUpload = (moduleId: string, lessonId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const getVideoDuration = (file: File): Promise<number> => {
+        return new Promise((resolve) => {
+            const video = document.createElement('video');
+            video.preload = 'metadata';
+            video.onloadedmetadata = () => {
+                window.URL.revokeObjectURL(video.src);
+                resolve(Math.round(video.duration));
+            };
+            video.onerror = () => {
+                resolve(0);
+            };
+            video.src = URL.createObjectURL(file);
+        });
+    };
+
+    const handleVideoUpload = async (moduleId: string, lessonId: string, e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
             const file = e.target.files[0];
             const fileName = file.name;
+
+            // Calculate duration immediately
+            const durationSeconds = await getVideoDuration(file);
+            const durationString = formatLessonDuration(durationSeconds);
+
             setModules(modules.map(m =>
                 m.id === moduleId ? {
                     ...m,
-                    lessons: m.lessons.map(l => l.id === lessonId ? { ...l, videoName: fileName, videoFile: file } : l)
+                    lessons: m.lessons.map(l => l.id === lessonId ? {
+                        ...l,
+                        videoName: fileName,
+                        videoFile: file,
+                        duration: durationString
+                    } : l)
                 } : m
             ));
         }
@@ -309,6 +337,7 @@ export default function CreateCoursePage() {
                             module_id: newModuleId,
                             title: lessonItem.title || `Lesson ${lessonIndex + 1}`,
                             video_url: uploadedVideoUrl,
+                            duration: lessonItem.duration || '0:00',
                             position: lessonIndex + 1,
                         }]);
 
@@ -531,9 +560,17 @@ export default function CreateCoursePage() {
                                                                     />
                                                                 </label>
                                                                 {lesson.videoName && (
-                                                                    <div className="flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-1.5 text-xs text-slate-600">
-                                                                        <LuFileVideo className="h-3 w-3" />
-                                                                        <span className="max-w-[200px] truncate">{lesson.videoName}</span>
+                                                                    <div className="flex flex-col gap-1">
+                                                                        <div className="flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-1.5 text-xs text-slate-600">
+                                                                            <LuFileVideo className="h-3 w-3" />
+                                                                            <span className="max-w-[200px] truncate">{lesson.videoName}</span>
+                                                                        </div>
+                                                                        {lesson.duration && (
+                                                                            <div className="flex items-center gap-1.5 px-1 text-[10px] font-bold text-slate-400">
+                                                                                <LuClock className="h-2.5 w-2.5" />
+                                                                                <span>{lesson.duration}</span>
+                                                                            </div>
+                                                                        )}
                                                                     </div>
                                                                 )}
                                                             </div>
@@ -638,8 +675,8 @@ export default function CreateCoursePage() {
                             </button>
                         </div>
                     </form>
-                </div>
-            </div>
-        </div>
+                </div >
+            </div >
+        </div >
     );
 }

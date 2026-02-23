@@ -22,6 +22,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
     const [isCheckingEnrollment, setIsCheckingEnrollment] = useState(true);
     const [isEnrolling, setIsEnrolling] = useState(false);
     const [isInstructor, setIsInstructor] = useState(false);
+    const [completedLessons, setCompletedLessons] = useState<Set<string>>(new Set());
     const router = useRouter();
     const pathname = usePathname() || '';
     const isInstructorRoute = pathname.startsWith('/instructor');
@@ -94,6 +95,17 @@ export function CourseDetails({ course }: CourseDetailsProps) {
 
                     if (enrollment && isMounted) {
                         setIsEnrolled(true);
+
+                        // 4. Fetch progress for enrolled students
+                        const { data: progressData } = await supabase
+                            .from('lesson_progress')
+                            .select('lesson_id')
+                            .eq('user_id', userData.id)
+                            .eq('is_completed', true);
+
+                        if (progressData && isMounted) {
+                            setCompletedLessons(new Set(progressData.map(p => p.lesson_id)));
+                        }
                     }
                 }
             } catch (err) {
@@ -282,14 +294,20 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                                     {module.lessons.map((lesson) => (
                                                         <div key={lesson.id} className="flex items-center justify-between px-5 py-4 hover:bg-slate-50 transition-colors cursor-pointer group">
                                                             <div className="flex items-center gap-3">
-                                                                <LuPlay className="h-5 w-5 text-slate-400 group-hover:text-primary transition-colors" />
-                                                                <span className="text-[15px] font-medium text-slate-700">
+                                                                {completedLessons.has(String(lesson.id)) ? (
+                                                                    <LuCircleCheck className="h-5 w-5 text-emerald-500" />
+                                                                ) : (isInstructor || isEnrolled) ? (
+                                                                    <LuPlay className="h-5 w-5 text-slate-400 group-hover:text-primary transition-colors" />
+                                                                ) : (
+                                                                    <LuLock className="h-4 w-4 text-slate-300" />
+                                                                )}
+                                                                <span className={`text-[15px] font-medium transition-colors ${completedLessons.has(String(lesson.id)) ? 'text-emerald-600' : 'text-slate-700'}`}>
                                                                     {lesson.title}
                                                                 </span>
                                                             </div>
                                                             <div className="flex items-center gap-4">
                                                                 <span className="text-[13px] font-medium text-slate-400">{lesson.duration}</span>
-                                                                {isInstructorRoute && (lesson as any).videoUrl ? (
+                                                                {(isInstructor || isEnrolled) && (lesson as any).videoUrl ? (
                                                                     <a
                                                                         href={String((lesson as any).videoUrl)}
                                                                         target="_blank"
@@ -299,7 +317,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                                                         View Content
                                                                         <LuExternalLink className="h-3.5 w-3.5" />
                                                                     </a>
-                                                                ) : (
+                                                                ) : !isEnrolled && !isInstructor && (
                                                                     <LuLock className="h-4 w-4 text-slate-300" />
                                                                 )}
                                                             </div>
@@ -418,7 +436,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                     </div>
 
                 </div>
-            </div>
-        </div>
+            </div >
+        </div >
     );
 }
