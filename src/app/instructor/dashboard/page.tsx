@@ -10,6 +10,11 @@ const DEFAULT_AVATAR = 'https://ui-avatars.com/api/?name=Instructor&background=E
 
 export default function InstructorDashboard() {
     const [totalCoursesCount, setTotalCoursesCount] = useState(0);
+    const [stats, setStats] = useState({
+        totalStudents: 0,
+        totalRevenue: 0,
+        totalReviews: 0,
+    });
     const [myCourses, setMyCourses] = useState<Array<{
         id: string;
         title: string;
@@ -24,10 +29,11 @@ export default function InstructorDashboard() {
         avatar: DEFAULT_AVATAR,
         bio: '',
     });
+    const [isLoadingStats, setIsLoadingStats] = useState(true);
     const supabase = createClient();
 
     useEffect(() => {
-        const loadInstructor = async () => {
+        const loadDashboardData = async () => {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) return;
 
@@ -44,6 +50,32 @@ export default function InstructorDashboard() {
                 avatar: metadata.avatar_url || prev.avatar,
                 bio: metadata.bio || '',
             }));
+
+            // Fetch Stats from Backend
+            try {
+                const { data: { session } } = await supabase.auth.getSession();
+                if (session?.access_token) {
+                    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+                    const response = await fetch(`${apiUrl}/api/InstructorStats/me`, {
+                        headers: {
+                            'Authorization': `Bearer ${session.access_token}`,
+                        },
+                    });
+                    if (response.ok) {
+                        const data = await response.json();
+                        setStats({
+                            totalStudents: data.totalStudents,
+                            totalRevenue: data.totalRevenue,
+                            totalReviews: data.totalReviews,
+                        });
+                        setTotalCoursesCount(data.totalCourses);
+                    }
+                }
+            } catch (error) {
+                console.error('Error fetching instructor stats:', error);
+            } finally {
+                setIsLoadingStats(false);
+            }
 
 
             const { data: coursesData, error: coursesError } = await supabase
@@ -66,15 +98,9 @@ export default function InstructorDashboard() {
                     })),
                 );
             }
-
-            const { count } = await supabase
-                .from('courses')
-                .select('*', { count: 'exact', head: true })
-                .eq('instructor_id', user.id);
-            setTotalCoursesCount(count || 0);
         };
 
-        loadInstructor();
+        loadDashboardData();
     }, [supabase.auth]);
 
     const handleDeleteCourse = async (courseId: string | number) => {
@@ -95,11 +121,31 @@ export default function InstructorDashboard() {
         }
     };
 
-    const stats = [
-        { label: "Total Students", value: "15,420", icon: LuUsers, color: "bg-blue-100 text-blue-600" },
-        { label: "Total Courses", value: String(totalCoursesCount), icon: LuBookOpen, color: "bg-purple-100 text-purple-600" },
-        { label: "Total Reviews", value: "4.8", icon: LuStar, color: "bg-yellow-100 text-yellow-600" },
-        { label: "Total Revenue", value: "$45,200", icon: LuTrendingUp, color: "bg-green-100 text-green-600" },
+    const statsList = [
+        {
+            label: "Total Students",
+            value: stats.totalStudents.toLocaleString(),
+            icon: LuUsers,
+            color: "bg-blue-100 text-blue-600"
+        },
+        {
+            label: "Total Courses",
+            value: String(totalCoursesCount),
+            icon: LuBookOpen,
+            color: "bg-purple-100 text-purple-600"
+        },
+        {
+            label: "Total Reviews",
+            value: stats.totalReviews > 0 ? stats.totalReviews.toFixed(1) : "0",
+            icon: LuStar,
+            color: "bg-yellow-100 text-yellow-600"
+        },
+        {
+            label: "Total Revenue",
+            value: new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(stats.totalRevenue),
+            icon: LuTrendingUp,
+            color: "bg-green-100 text-green-600"
+        },
     ];
 
     return (
@@ -127,7 +173,7 @@ export default function InstructorDashboard() {
 
                         {/* Stats Grid */}
                         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                            {stats.map((stat, index) => (
+                            {statsList.map((stat, index) => (
                                 <div key={index} className="rounded-2xl bg-white p-4 shadow-sm border border-slate-100 transition-all hover:shadow-md">
                                     <div className={`mb-3 inline-flex rounded-xl p-3 ${stat.color}`}>
                                         <stat.icon className="h-6 w-6" />
