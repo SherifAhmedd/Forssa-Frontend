@@ -191,6 +191,19 @@ export function CourseDetails({ course }: CourseDetailsProps) {
     const displayDuration = course.duration || computedDurationFromLessons;
     const instructorProfileBasePath = isInstructorRoute ? '/instructor/instructors' : '/student/instructors';
     const instructorBio = String(course.authorBio || '').trim();
+    const getModuleDuration = (module: Course['modules'][number]) => {
+        if (module.duration) return module.duration;
+
+        const moduleSeconds = module.lessons.reduce((moduleAcc, lessonItem) => {
+            const [a = '0', b = '0', c] = String(lessonItem.duration || '').split(':');
+            if (c !== undefined) {
+                return moduleAcc + Number(a) * 3600 + Number(b) * 60 + Number(c);
+            }
+            return moduleAcc + Number(a) * 60 + Number(b);
+        }, 0);
+
+        return formatCourseDuration(moduleSeconds);
+    };
 
     return (
         <div className="min-h-screen bg-slate-50 relative">
@@ -258,7 +271,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                                 <div className="flex items-center gap-4 text-left">
                                                     <span className="font-bold text-secondary">{module.title}</span>
                                                     <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                                                        {module.lessons.length} lessons
+                                                        {module.lessons.length} lessons • {getModuleDuration(module)}
                                                     </span>
                                                 </div>
                                                 {openSections.includes(idx) ? <LuChevronUp className="text-slate-400" /> : <LuChevronDown className="text-slate-400" />}

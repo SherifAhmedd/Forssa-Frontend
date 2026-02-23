@@ -9,6 +9,7 @@ import { createClient } from '@/utils/supabase/client';
 interface InstructorProfile {
     id: string;
     fullName: string;
+    instructorPosition: string;
     bio: string;
     avatarUrl: string;
     email: string;
@@ -41,14 +42,14 @@ export default function InstructorProfilePage() {
 
             let { data: userData, error: userError } = await supabase
                 .from('Users')
-                .select('SupabaseId, FullName, Bio, AvatarUrl, Email')
+                .select('SupabaseId, FullName, InstructorPosition, Bio, AvatarUrl, Email')
                 .eq('SupabaseId', instructorId)
                 .single();
 
             if (userError || !userData) {
                 const byInternal = await supabase
                     .from('Users')
-                    .select('SupabaseId, FullName, Bio, AvatarUrl, Email')
+                    .select('SupabaseId, FullName, InstructorPosition, Bio, AvatarUrl, Email')
                     .eq('id', instructorId)
                     .single();
                 userData = byInternal.data;
@@ -68,6 +69,7 @@ export default function InstructorProfilePage() {
             setInstructor({
                 id: String(userData.SupabaseId),
                 fullName: String(displayName),
+                instructorPosition: String(userData.InstructorPosition || '').trim(),
                 bio: String(userData.Bio || ''),
                 avatarUrl: String(userData.AvatarUrl || ''),
                 email: String(userData.Email || ''),
@@ -123,7 +125,7 @@ export default function InstructorProfilePage() {
                         />
                         <div className="flex-1">
                             <h1 className="text-2xl font-bold text-secondary">{instructor.fullName}</h1>
-                            <p className="text-sm font-medium text-primary">Instructor</p>
+                            <p className="text-sm font-medium text-primary">{instructor.instructorPosition || 'Instructor'}</p>
                             <p className="mt-3 text-slate-600 leading-relaxed">
                                 {instructor.bio || 'No instructor bio available yet.'}
                             </p>

@@ -26,6 +26,7 @@ interface Module {
 export default function CreateCoursePage() {
     const [isLoading, setIsLoading] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
+    const [requiresPosition, setRequiresPosition] = useState(false);
     const router = useRouter();
     const supabase = createClient();
 
@@ -162,6 +163,7 @@ export default function CreateCoursePage() {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setMessage(null);
+        setRequiresPosition(false);
         setIsLoading(true);
 
         try {
@@ -169,6 +171,64 @@ export default function CreateCoursePage() {
 
             if (!user) {
                 router.push('/login');
+                return;
+            }
+
+            let instructorPosition: string | null = null;
+
+            let { data: userRecord } = await supabase
+                .from('Users')
+                .select('InstructorPosition')
+                .eq('SupabaseId', user.id)
+                .maybeSingle();
+
+            if (!userRecord) {
+                const fallbackUserRecord = await supabase
+                    .from('Users')
+                    .select('InstructorPosition')
+                    .eq('id', user.id)
+                    .maybeSingle();
+                userRecord = fallbackUserRecord.data || null;
+            }
+
+            instructorPosition = String((userRecord as any)?.InstructorPosition || '').trim() || null;
+
+            if (!instructorPosition) {
+                const metadataPosition = String(
+                    user.user_metadata?.instructor_position
+                    || user.user_metadata?.instructorPosition
+                    || '',
+                ).trim();
+
+                if (metadataPosition) {
+                    const { data: updateBySupabaseId, error: updateBySupabaseIdError } = await supabase
+                        .from('Users')
+                        .update({ InstructorPosition: metadataPosition })
+                        .eq('SupabaseId', user.id)
+                        .select('InstructorPosition')
+                        .maybeSingle();
+
+                    if (!updateBySupabaseIdError && updateBySupabaseId) {
+                        instructorPosition = String((updateBySupabaseId as any)?.InstructorPosition || '').trim() || metadataPosition;
+                    } else {
+                        const { data: updateByInternalId, error: updateByInternalIdError } = await supabase
+                            .from('Users')
+                            .update({ InstructorPosition: metadataPosition })
+                            .eq('id', user.id)
+                            .select('InstructorPosition')
+                            .maybeSingle();
+
+                        if (!updateByInternalIdError && updateByInternalId) {
+                            instructorPosition = String((updateByInternalId as any)?.InstructorPosition || '').trim() || metadataPosition;
+                        }
+                    }
+                }
+            }
+
+            if (!instructorPosition) {
+                setRequiresPosition(true);
+                setMessage('You need to enter your instructor position before creating a course.');
+                router.push('/instructor/profile/edit?redirect=%2Finstructor%2Fcourses%2Fcreate');
                 return;
             }
 
@@ -295,8 +355,21 @@ export default function CreateCoursePage() {
 
                     <form onSubmit={handleSubmit} className="space-y-8">
                         {message && (
-                            <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700">
-                                {message}
+                            <div className={`rounded-xl border px-4 py-3 text-sm font-medium ${requiresPosition
+                                ? 'border-amber-200 bg-amber-50 text-amber-700'
+                                : 'border-slate-200 bg-white text-slate-700'
+                                }`}>
+                                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                    <span>{message}</span>
+                                    {requiresPosition && (
+                                        <Link
+                                            href="/instructor/profile/edit?redirect=%2Finstructor%2Fcourses%2Fcreate"
+                                            className="inline-flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-primary ring-1 ring-primary/20 hover:bg-primary/5"
+                                        >
+                                            Update Profile Position
+                                        </Link>
+                                    )}
+                                </div>
                             </div>
                         )}
 
