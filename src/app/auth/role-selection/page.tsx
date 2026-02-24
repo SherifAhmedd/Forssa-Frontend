@@ -1,24 +1,58 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { FaUserTie } from 'react-icons/fa';
 import { LuUser, LuArrowRight, LuCheck, LuGraduationCap } from 'react-icons/lu';
 import { createClient } from '@/utils/supabase/client';
 import FinancialAidSection from '@/components/signup/FinancialAidSection';
+import AuthInput from '@/components/auth/shared/AuthInput';
 
 export default function RoleSelectionPage() {
     const router = useRouter();
-    // Steps: 'role' -> 'financial-aid' (if student)
-    const [step, setStep] = useState<'role' | 'financial-aid'>('role');
+    // Steps: 'role' -> 'financial-aid' (if student) -> 'profile-setup'
+    const [step, setStep] = useState<'role' | 'financial-aid' | 'profile-setup'>('role');
     const [role, setRole] = useState<'student' | 'instructor' | null>(null);
     const [isLoading, setIsLoading] = useState(false);
+
+    // Profile State
+    const [fullName, setFullName] = useState('');
+    const [bio, setBio] = useState('');
+    const [instructorPosition, setInstructorPosition] = useState('');
 
     // Financial Aid State
     const [requestsAid, setRequestsAid] = useState(false);
     const [aidFile, setAidFile] = useState<File | null>(null);
 
     const supabase = createClient();
+
+    // Load existing metadata if any
+    useEffect(() => {
+        const loadInitialData = async () => {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (user?.user_metadata) {
+                const meta = user.user_metadata;
+                if (meta.full_name) setFullName(meta.full_name);
+                if (meta.instructor_position) setInstructorPosition(meta.instructor_position);
+                if (meta.bio) setBio(meta.bio);
+
+                if (meta.role) {
+                    const initialRole = meta.role as 'student' | 'instructor';
+                    setRole(initialRole);
+
+                    // If role is already set, move past the first step
+                    if (step === 'role') {
+                        if (initialRole === 'instructor') {
+                            setStep('profile-setup');
+                        } else {
+                            setStep('financial-aid');
+                        }
+                    }
+                }
+            }
+        };
+        loadInitialData();
+    }, [supabase.auth, step]);
 
     const handleRoleSelect = (selectedRole: 'student' | 'instructor') => {
         setRole(selectedRole);
@@ -28,7 +62,7 @@ export default function RoleSelectionPage() {
         if (!role) return;
 
         if (role === 'instructor') {
-            submitRole(role);
+            setStep('profile-setup');
         } else {
             setStep('financial-aid');
         }
@@ -44,9 +78,21 @@ export default function RoleSelectionPage() {
                 return;
             }
 
-            const updates: { role: string; financial_aid_requested?: boolean } = {
-                role: selectedRole
+            const updates: {
+                role: string;
+                financial_aid_requested?: boolean;
+                full_name?: string;
+                bio?: string;
+                instructor_position?: string;
+            } = {
+                role: selectedRole,
+                full_name: fullName,
+                bio: bio
             };
+
+            if (selectedRole === 'instructor') {
+                updates.instructor_position = instructorPosition;
+            }
 
             if (aidRequested) {
                 updates.financial_aid_requested = true;
@@ -68,6 +114,8 @@ export default function RoleSelectionPage() {
                 const { data: { session } } = await supabase.auth.getSession();
                 if (session?.access_token) {
                     const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+
+                    // First sync the role (this also creates/syncs the basic user record)
                     await fetch(`${apiUrl}/api/Users/me/role`, {
                         method: 'PUT',
                         headers: {
@@ -76,9 +124,23 @@ export default function RoleSelectionPage() {
                         },
                         body: JSON.stringify({ role: selectedRole }),
                     });
+
+                    // Then sync the profile metadata
+                    await fetch(`${apiUrl}/api/Users/profile`, {
+                        method: 'PUT',
+                        headers: {
+                            'Authorization': `Bearer ${session.access_token}`,
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            fullName,
+                            bio,
+                            instructorPosition: selectedRole === 'instructor' ? instructorPosition : null
+                        }),
+                    });
                 }
             } catch (e) {
-                console.error('Backend role sync failed:', e);
+                console.error('Backend sync failed:', e);
             }
 
             // Redirect based on role
@@ -90,14 +152,14 @@ export default function RoleSelectionPage() {
 
         } catch (error) {
             console.error('Error updating role:', error);
-            alert('Failed to update role. Please try again.');
+            alert('Failed to update. Please try again.');
         } finally {
             setIsLoading(false);
         }
     };
 
     // Calculate progress
-    const progress = step === 'role' ? 33 : (role === 'instructor' ? 100 : 66);
+    const progress = step === 'role' ? 33 : (step === 'financial-aid' ? 66 : 100);
 
     return (
         <div className="flex min-h-screen flex-col bg-white text-slate-900">
@@ -125,12 +187,18 @@ export default function RoleSelectionPage() {
                         </div>
 
                         <h1 className="mb-3 text-3xl font-bold tracking-tight sm:text-4xl">
-                            {step === 'role' ? 'How do you want to use Forssa?' : 'Financial Aid'}
+                            {step === 'role'
+                                ? 'How do you want to use Forssa?'
+                                : step === 'financial-aid'
+                                    ? 'Financial Aid'
+                                    : 'Profile Setup'}
                         </h1>
                         <p className="text-lg text-slate-500">
                             {step === 'role'
                                 ? 'This helps us customize your experience.'
-                                : 'Apply for financial aid to get free access to paid courses.'}
+                                : step === 'financial-aid'
+                                    ? 'Apply for financial aid to get free access to paid courses.'
+                                    : 'Tell us a bit more about yourself.'}
                         </p>
                     </div>
 
@@ -208,31 +276,86 @@ export default function RoleSelectionPage() {
 
                             <div className="flex gap-3 pt-4">
                                 <button
-                                    onClick={() => submitRole('student', false)}
+                                    onClick={() => setStep('profile-setup')}
                                     disabled={isLoading}
                                     className="flex-1 rounded-xl border border-slate-200 py-3 font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50"
                                 >
                                     Skip
                                 </button>
                                 <button
-                                    onClick={() => submitRole('student', requestsAid)}
+                                    onClick={() => setStep('profile-setup')}
                                     disabled={isLoading || (requestsAid && !aidFile)}
                                     className="flex-1 rounded-xl bg-slate-900 py-3 font-medium text-white shadow-lg shadow-slate-900/20 transition-all hover:bg-slate-800 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-70 disabled:cursor-not-allowed"
                                 >
-                                    {isLoading ? 'Saving...' : 'Continue'}
+                                    Continue
                                 </button>
                             </div>
                         </div>
                     )}
 
+                    {/* Step 3: Profile Setup */}
+                    {step === 'profile-setup' && (
+                        <div className="mx-auto max-w-lg space-y-6 rounded-2xl border border-slate-200 p-8 shadow-sm">
+                            <div className="space-y-4">
+                                <AuthInput
+                                    id="full_name"
+                                    label="Full Name"
+                                    placeholder="Your full name"
+                                    value={fullName}
+                                    onChange={(e) => setFullName(e.target.value)}
+                                    required={role === 'student'}
+                                />
+
+                                {role === 'instructor' && (
+                                    <AuthInput
+                                        id="instructor_position"
+                                        label="Instructor Position"
+                                        placeholder="e.g. Senior Software Engineer"
+                                        value={instructorPosition}
+                                        onChange={(e) => setInstructorPosition(e.target.value)}
+                                        required
+                                    />
+                                )}
+
+                                <div className="space-y-1">
+                                    <label className="mb-1 block text-xs font-bold text-slate-800 uppercase tracking-wide" htmlFor="bio">
+                                        Bio (Optional)
+                                    </label>
+                                    <textarea
+                                        id="bio"
+                                        rows={4}
+                                        className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-3 text-sm text-slate-900 transition-all focus:border-primary focus:bg-white focus:outline-none focus:ring-4 focus:ring-primary/10"
+                                        placeholder="Tell us about yourself..."
+                                        value={bio}
+                                        onChange={(e) => setBio(e.target.value)}
+                                    />
+                                </div>
+                            </div>
+
+                            <button
+                                onClick={() => submitRole(role!, requestsAid)}
+                                disabled={isLoading || (role === 'student' && !fullName.trim()) || (role === 'instructor' && !instructorPosition.trim())}
+                                className="w-full rounded-xl bg-slate-900 py-3.5 text-base font-semibold text-white shadow-lg shadow-slate-900/20 transition-all hover:bg-slate-800 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {isLoading ? 'Saving...' : 'Complete Setup'}
+                            </button>
+                        </div>
+                    )}
+
                     {/* Footer / Back Link */}
-                    {step === 'financial-aid' && (
+                    {step !== 'role' && (
                         <div className="mt-8 text-center">
                             <button
-                                onClick={() => setStep('role')}
+                                onClick={() => {
+                                    if (step === 'financial-aid') setStep('role');
+                                    else if (step === 'profile-setup') {
+                                        if (role === 'instructor') setStep('role');
+                                        else setStep('financial-aid');
+                                    }
+                                }}
                                 className="text-sm font-medium text-slate-400 hover:text-slate-600 transition-colors"
                             >
-                                ← Back to role selection
+                                ← Back
                             </button>
                         </div>
                     )}

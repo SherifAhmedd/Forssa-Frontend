@@ -10,6 +10,11 @@ const DEFAULT_AVATAR = 'https://ui-avatars.com/api/?name=Instructor&background=E
 
 export default function InstructorDashboard() {
     const [totalCoursesCount, setTotalCoursesCount] = useState(0);
+    const [stats, setStats] = useState({
+        totalStudents: 0,
+        totalRevenue: 0,
+        totalReviews: 0,
+    });
     const [myCourses, setMyCourses] = useState<Array<{
         id: string;
         title: string;
@@ -24,10 +29,11 @@ export default function InstructorDashboard() {
         avatar: DEFAULT_AVATAR,
         bio: '',
     });
+    const [isLoadingStats, setIsLoadingStats] = useState(true);
     const supabase = createClient();
 
     useEffect(() => {
-        const loadInstructor = async () => {
+        const loadDashboardData = async () => {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) return;
 
@@ -44,6 +50,52 @@ export default function InstructorDashboard() {
                 avatar: metadata.avatar_url || prev.avatar,
                 bio: metadata.bio || '',
             }));
+
+            // Fetch Stats directly from Supabase for better performance
+            try {
+                // 1. Total Courses
+                const { data: instructorCourses, error: coursesStatsError } = await supabase
+                    .from('courses')
+                    .select('id, price')
+                    .eq('instructor_id', user.id);
+
+                if (!coursesStatsError && instructorCourses) {
+                    const courseCount = instructorCourses.length;
+                    const courseIds = instructorCourses.map(c => c.id);
+
+                    // 2. Total Students
+                    const { count: studentCount, error: enrollError } = await supabase
+                        .from('enrollments')
+                        .select('*', { count: 'exact', head: true })
+                        .in('course_id', courseIds);
+
+                    // 3. Total Revenue
+                    // Since Join isn't directly supported in a simple way for summing in client-side Supabase without RPC,
+                    // we'll fetch the enrollments and sum up based on the course prices we already have.
+                    // Or more efficiently, fetch course_id from enrollments.
+                    const { data: enrollmentsData } = await supabase
+                        .from('enrollments')
+                        .select('course_id')
+                        .in('course_id', courseIds);
+
+                    let revenue = 0;
+                    if (enrollmentsData) {
+                        const priceMap = new Map(instructorCourses.map(c => [c.id, Number(c.price || 0)]));
+                        revenue = enrollmentsData.reduce((acc, curr) => acc + (priceMap.get(curr.course_id) || 0), 0);
+                    }
+
+                    setStats({
+                        totalStudents: studentCount || 0,
+                        totalRevenue: revenue,
+                        totalReviews: 0, // Placeholder
+                    });
+                    setTotalCoursesCount(courseCount);
+                }
+            } catch (error) {
+                console.error('Error calculating instructor stats:', error);
+            } finally {
+                setIsLoadingStats(false);
+            }
 
 
             const { data: coursesData, error: coursesError } = await supabase
@@ -66,15 +118,9 @@ export default function InstructorDashboard() {
                     })),
                 );
             }
-
-            const { count } = await supabase
-                .from('courses')
-                .select('*', { count: 'exact', head: true })
-                .eq('instructor_id', user.id);
-            setTotalCoursesCount(count || 0);
         };
 
-        loadInstructor();
+        loadDashboardData();
     }, [supabase.auth]);
 
     const handleDeleteCourse = async (courseId: string | number) => {
@@ -82,24 +128,69 @@ export default function InstructorDashboard() {
             return;
         }
 
-        const { error } = await supabase
-            .from('courses')
-            .delete()
-            .eq('id', courseId);
+        try {
+            setIsLoadingStats(true);
 
-        if (error) {
-            alert(`Error deleting course: ${error.message}`);
-        } else {
+            // Get the JWT token from Supabase for authentication
+            const { data: { session } } = await supabase.auth.getSession();
+            const token = session?.access_token;
+
+            const apiUrl = `${process.env.NEXT_PUBLIC_API_URL}/api/Courses/${courseId}`;
+            console.log('Attempting to delete course at:', apiUrl);
+
+            const response = await fetch(apiUrl, {
+                method: 'DELETE',
+                headers: {
+                    'Authorization': token ? `Bearer ${token}` : '',
+                }
+            });
+
+            if (!response.ok) {
+                let errorMsg = 'Failed to delete course through backend';
+                try {
+                    const errorData = await response.json();
+                    errorMsg = errorData.message || errorMsg;
+                } catch (e) {
+                    console.error('Could not parse error response:', e);
+                }
+                throw new Error(errorMsg);
+            }
+
             setMyCourses(myCourses.filter(c => c.id !== String(courseId)));
             setTotalCoursesCount(prev => Math.max(0, prev - 1));
+        } catch (err) {
+            console.error('Delete course error:', err);
+            alert(`Failed to delete course: ${err instanceof Error ? err.message : 'Unknown error'}`);
+        } finally {
+            setIsLoadingStats(false);
         }
     };
 
-    const stats = [
-        { label: "Total Students", value: "15,420", icon: LuUsers, color: "bg-blue-100 text-blue-600" },
-        { label: "Total Courses", value: String(totalCoursesCount), icon: LuBookOpen, color: "bg-purple-100 text-purple-600" },
-        { label: "Total Reviews", value: "4.8", icon: LuStar, color: "bg-yellow-100 text-yellow-600" },
-        { label: "Total Revenue", value: "$45,200", icon: LuTrendingUp, color: "bg-green-100 text-green-600" },
+    const statsList = [
+        {
+            label: "Total Students",
+            value: stats.totalStudents.toLocaleString(),
+            icon: LuUsers,
+            color: "bg-blue-100 text-blue-600"
+        },
+        {
+            label: "Total Courses",
+            value: String(totalCoursesCount),
+            icon: LuBookOpen,
+            color: "bg-purple-100 text-purple-600"
+        },
+        {
+            label: "Total Reviews",
+            value: stats.totalReviews > 0 ? stats.totalReviews.toFixed(1) : "0",
+            icon: LuStar,
+            color: "bg-yellow-100 text-yellow-600"
+        },
+        {
+            label: "Total Revenue",
+            value: new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(stats.totalRevenue),
+            icon: LuTrendingUp,
+            color: "bg-green-100 text-green-600"
+        },
     ];
 
     return (
@@ -127,7 +218,7 @@ export default function InstructorDashboard() {
 
                         {/* Stats Grid */}
                         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                            {stats.map((stat, index) => (
+                            {statsList.map((stat, index) => (
                                 <div key={index} className="rounded-2xl bg-white p-4 shadow-sm border border-slate-100 transition-all hover:shadow-md">
                                     <div className={`mb-3 inline-flex rounded-xl p-3 ${stat.color}`}>
                                         <stat.icon className="h-6 w-6" />

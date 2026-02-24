@@ -139,7 +139,44 @@ export default function DashboardPage() {
                     }
                 }
 
-                // 4. Calculate Stats
+                // 4. Calculate Certificates (Directly from Supabase for better performance)
+                let certificateCount = 0;
+                try {
+                    if (enrolledCourseIds.length > 0) {
+                        // Get all modules and lessons for all enrolled courses
+                        const { data: allModules } = await supabase.from('modules').select('id, course_id').in('course_id', enrolledCourseIds);
+                        const moduleIds = (allModules || []).map(m => m.id);
+
+                        if (moduleIds.length > 0) {
+                            const { data: allLessons } = await supabase.from('lessons').select('id, module_id').in('module_id', moduleIds);
+                            const completedLessonIds = new Set((progress || []).map(p => p.lesson_id));
+
+                            // Group lessons by course
+                            const courseLessonGroups: Record<string, string[]> = {};
+                            (allModules || []).forEach(m => {
+                                if (!courseLessonGroups[m.course_id]) courseLessonGroups[m.course_id] = [];
+                            });
+
+                            (allLessons || []).forEach(l => {
+                                const mod = (allModules || []).find(m => m.id === l.module_id);
+                                if (mod) {
+                                    courseLessonGroups[mod.course_id].push(l.id);
+                                }
+                            });
+
+                            // Count fully completed courses
+                            Object.values(courseLessonGroups).forEach(lessonIds => {
+                                if (lessonIds.length > 0 && lessonIds.every(id => completedLessonIds.has(id))) {
+                                    certificateCount++;
+                                }
+                            });
+                        }
+                    }
+                } catch (e) {
+                    console.error('Certificate calculation error:', e);
+                }
+
+                // 5. Calculate Stats
                 // Hours Learned
                 const completedLessonIds = (progress || []).map(p => p.lesson_id);
                 let totalMinutes = 0;
@@ -163,7 +200,7 @@ export default function DashboardPage() {
                 setStats([
                     { label: 'Study Streak', value: `${uniqueDates} days`, icon: LuFlame, color: 'text-orange-500', bg: 'bg-orange-50', dots: true, activeDots: Math.min(uniqueDates, 6) },
                     { label: 'Courses', value: enrolledCourseIds.length.toString(), icon: LuBookOpen, color: 'text-green-500', bg: 'bg-green-50' },
-                    { label: 'Certificates', value: '0', icon: LuMedal, color: 'text-blue-500', bg: 'bg-blue-50' },
+                    { label: 'Certificates', value: certificateCount.toString(), icon: LuMedal, color: 'text-blue-500', bg: 'bg-blue-50' },
                     { label: 'Hours Learned', value: totalHours > 0 ? `${totalHours}h` : (totalMinutes >= 1 ? `${Math.round(totalMinutes)}m` : `${Math.round(totalMinutes * 60)}s`), icon: LuClock, color: 'text-secondary', bg: 'bg-slate-100' },
                 ]);
             }

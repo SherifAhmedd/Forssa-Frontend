@@ -10,7 +10,7 @@ import {
 } from 'react-icons/lu';
 import { Course } from '@/data/courses';
 import { createClient } from '@/utils/supabase/client';
-import { formatCourseDuration } from '@/utils/courseDuration';
+import { formatCourseDuration, getLessonDurationSeconds } from '@/utils/courseDuration';
 
 interface CourseDetailsProps {
     course: Course;
@@ -22,6 +22,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
     const [isCheckingEnrollment, setIsCheckingEnrollment] = useState(true);
     const [isEnrolling, setIsEnrolling] = useState(false);
     const [isInstructor, setIsInstructor] = useState(false);
+    const [completedLessons, setCompletedLessons] = useState<Set<string>>(new Set());
     const router = useRouter();
     const pathname = usePathname() || '';
     const isInstructorRoute = pathname.startsWith('/instructor');
@@ -94,6 +95,17 @@ export function CourseDetails({ course }: CourseDetailsProps) {
 
                     if (enrollment && isMounted) {
                         setIsEnrolled(true);
+
+                        // 4. Fetch progress for enrolled students
+                        const { data: progressData } = await supabase
+                            .from('lesson_progress')
+                            .select('lesson_id')
+                            .eq('user_id', userData.id)
+                            .eq('is_completed', true);
+
+                        if (progressData && isMounted) {
+                            setCompletedLessons(new Set(progressData.map(p => p.lesson_id)));
+                        }
                     }
                 }
             } catch (err) {
@@ -179,11 +191,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
     const computedDurationFromLessons = formatCourseDuration(
         course.modules.reduce((courseAcc, moduleItem) => {
             return courseAcc + moduleItem.lessons.reduce((moduleAcc, lessonItem) => {
-                const [a = '0', b = '0', c] = String(lessonItem.duration || '').split(':');
-                if (c !== undefined) {
-                    return moduleAcc + Number(a) * 3600 + Number(b) * 60 + Number(c);
-                }
-                return moduleAcc + Number(a) * 60 + Number(b);
+                return moduleAcc + getLessonDurationSeconds(lessonItem as Record<string, any>);
             }, 0);
         }, 0),
     );
@@ -195,11 +203,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
         if (module.duration) return module.duration;
 
         const moduleSeconds = module.lessons.reduce((moduleAcc, lessonItem) => {
-            const [a = '0', b = '0', c] = String(lessonItem.duration || '').split(':');
-            if (c !== undefined) {
-                return moduleAcc + Number(a) * 3600 + Number(b) * 60 + Number(c);
-            }
-            return moduleAcc + Number(a) * 60 + Number(b);
+            return moduleAcc + getLessonDurationSeconds(lessonItem as Record<string, any>);
         }, 0);
 
         return formatCourseDuration(moduleSeconds);
@@ -242,7 +246,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <LuLayoutGrid className="h-4 w-4" />
-                                    <span>{course.modules.reduce((acc, m) => acc + m.lessons.length, 0)} lessons</span>
+                                    <span>{course.modules.reduce((acc, m) => acc + m.lessons.length + (m.quizzes?.length || 0), 0)} items</span>
                                 </div>
                             </div>
 
@@ -256,7 +260,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                             <div className="flex items-center justify-between mb-8">
                                 <h2 className="text-2xl font-bold text-secondary">Course Curriculum</h2>
                                 <span className="text-sm font-medium text-slate-500">
-                                    {course.modules.length} Modules • {course.modules.reduce((acc, m) => acc + m.lessons.length, 0)} Lessons
+                                    {course.modules.length} Modules • {course.modules.reduce((acc, m) => acc + m.lessons.length + (m.quizzes?.length || 0), 0)} Items
                                 </span>
                             </div>
 
@@ -271,7 +275,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                                 <div className="flex items-center gap-4 text-left">
                                                     <span className="font-bold text-secondary">{module.title}</span>
                                                     <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                                                        {module.lessons.length} lessons • {getModuleDuration(module)}
+                                                        {module.lessons.length + (module.quizzes?.length || 0)} items • {getModuleDuration(module)}
                                                     </span>
                                                 </div>
                                                 {openSections.includes(idx) ? <LuChevronUp className="text-slate-400" /> : <LuChevronDown className="text-slate-400" />}
@@ -282,24 +286,40 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                                     {module.lessons.map((lesson) => (
                                                         <div key={lesson.id} className="flex items-center justify-between px-5 py-4 hover:bg-slate-50 transition-colors cursor-pointer group">
                                                             <div className="flex items-center gap-3">
-                                                                <LuPlay className="h-5 w-5 text-slate-400 group-hover:text-primary transition-colors" />
-                                                                <span className="text-[15px] font-medium text-slate-700">
+                                                                {completedLessons.has(String(lesson.id)) ? (
+                                                                    <LuCircleCheck className="h-5 w-5 text-emerald-500" />
+                                                                ) : (isInstructor || isEnrolled) ? (
+                                                                    <LuPlay className="h-5 w-5 text-slate-400 group-hover:text-primary transition-colors" />
+                                                                ) : (
+                                                                    <LuLock className="h-4 w-4 text-slate-300" />
+                                                                )}
+                                                                <span className={`text-[15px] font-medium transition-colors ${completedLessons.has(String(lesson.id)) ? 'text-emerald-600' : 'text-slate-700'}`}>
                                                                     {lesson.title}
                                                                 </span>
                                                             </div>
                                                             <div className="flex items-center gap-4">
                                                                 <span className="text-[13px] font-medium text-slate-400">{lesson.duration}</span>
-                                                                {isInstructorRoute && (lesson as any).videoUrl ? (
-                                                                    <a
-                                                                        href={String((lesson as any).videoUrl)}
-                                                                        target="_blank"
-                                                                        rel="noopener noreferrer"
-                                                                        className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary-hover"
-                                                                    >
-                                                                        View Content
-                                                                        <LuExternalLink className="h-3.5 w-3.5" />
-                                                                    </a>
+                                                                {!isEnrolled && !isInstructor && (
+                                                                    <LuLock className="h-4 w-4 text-slate-300" />
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                    {module.quizzes?.map((quiz) => (
+                                                        <div key={quiz.id} className="flex items-center justify-between px-5 py-4 hover:bg-slate-50 transition-colors cursor-pointer group border-t border-slate-50/50">
+                                                            <div className="flex items-center gap-3">
+                                                                {(isInstructor || isEnrolled) ? (
+                                                                    <LuFileText className="h-5 w-5 text-primary/50 group-hover:text-primary transition-colors" />
                                                                 ) : (
+                                                                    <LuLock className="h-4 w-4 text-slate-300" />
+                                                                )}
+                                                                <span className="text-[15px] font-bold text-slate-700">
+                                                                    {quiz.title} (Quiz)
+                                                                </span>
+                                                            </div>
+                                                            <div className="flex items-center gap-4">
+                                                                <span className="text-[10px] font-black uppercase tracking-widest text-primary/40">Quiz Item</span>
+                                                                {!isEnrolled && !isInstructor && (
                                                                     <LuLock className="h-4 w-4 text-slate-300" />
                                                                 )}
                                                             </div>
@@ -335,7 +355,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                 )}
                                 <div>
                                     <h3 className="text-xl font-bold text-secondary">{course.author}</h3>
-                                    <p className="text-slate-500 font-medium">Instructor • {(course.studentCount || 0).toLocaleString()} students</p>
+                                    <p className="text-slate-500 font-medium">{course.instructorPosition || 'Instructor'} • {(course.instructorTotalStudents || 0).toLocaleString()} students</p>
                                     <p className="text-sm text-slate-400 mt-1 max-w-md">
                                         {instructorBio || 'This instructor has not added a bio yet.'}
                                     </p>
@@ -418,7 +438,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                     </div>
 
                 </div>
-            </div>
-        </div>
+            </div >
+        </div >
     );
 }
