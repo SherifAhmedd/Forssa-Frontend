@@ -669,20 +669,10 @@ export default function LearningPage() {
     };
 
     if (notFoundState) return notFound();
-    if (loading) return (
-        <div className="min-h-screen flex flex-col items-center justify-center bg-white text-slate-900">
-            <div className="flex flex-col items-center gap-4 animate-in fade-in zoom-in duration-500">
-                <div className="relative">
-                    <div className="h-12 w-12 rounded-full border-4 border-slate-100"></div>
-                    <div className="absolute top-0 h-12 w-12 rounded-full border-4 border-primary border-t-transparent animate-spin"></div>
-                </div>
-                <div className="flex flex-col items-center">
-                    <h3 className="text-lg font-bold">Setting up your classroom</h3>
-                    <p className="text-sm text-slate-400 font-medium">Preparing your learning experience...</p>
-                </div>
-            </div>
-        </div>
-    );
+
+    if (loading) {
+        return <LearningPageSkeleton />;
+    }
 
     return (
         <div className="h-screen bg-slate-50 flex flex-col overflow-hidden">
@@ -1109,6 +1099,119 @@ export default function LearningPage() {
                             </div>
                         </>
                     )}
+                </main>
+            </div>
+        </div>
+    );
+}
+
+function LearningPageSkeleton() {
+    return (
+        <div className="h-screen bg-slate-50 flex flex-col overflow-hidden">
+            {/* Header Skeleton */}
+            <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 shrink-0 z-20">
+                <div className="flex items-center gap-4">
+                    <div className="h-10 w-10 rounded-lg bg-slate-100 animate-pulse"></div>
+                    <div className="h-10 w-10 rounded-lg bg-slate-100 animate-pulse"></div>
+                    <div className="space-y-2">
+                        <div className="h-4 w-32 bg-slate-100 rounded animate-pulse"></div>
+                        <div className="h-3 w-20 bg-slate-100 rounded animate-pulse"></div>
+                    </div>
+                </div>
+                <div className="h-10 w-32 bg-slate-100 rounded-xl animate-pulse hidden sm:block"></div>
+            </header>
+
+            <div className="flex flex-1 overflow-hidden relative flex-col lg:flex-row">
+                {/* Sidebar Skeleton */}
+                <aside className="hidden lg:flex flex-col shrink-0 w-96 bg-white border-r border-slate-100 transition-all duration-300">
+                    <div className="p-6 border-b border-slate-100 space-y-3">
+                        <div className="h-6 w-32 bg-slate-100 rounded animate-pulse"></div>
+                        <div className="flex justify-between">
+                            <div className="h-3 w-16 bg-slate-100 rounded animate-pulse"></div>
+                            <div className="h-3 w-12 bg-slate-100 rounded animate-pulse"></div>
+                        </div>
+                    </div>
+                    <div className="flex-1 overflow-y-auto p-4 space-y-6">
+                        {[1, 2, 3].map((i) => (
+                            <div key={i} className="space-y-4">
+                                <div className="flex items-center justify-between p-2">
+                                    <div className="h-4 w-40 bg-slate-50 rounded animate-pulse"></div>
+                                    <div className="h-4 w-4 bg-slate-50 rounded animate-pulse"></div>
+                                </div>
+                                <div className="space-y-3 ml-4">
+                                    {[1, 2].map((j) => (
+                                        <div key={j} className="flex items-center gap-3">
+                                            <div className="h-8 w-8 rounded-lg bg-slate-50 animate-pulse"></div>
+                                            <div className="space-y-1.5 flex-1">
+                                                <div className="h-3 w-3/4 bg-slate-50 rounded animate-pulse"></div>
+                                                <div className="h-2 w-1/4 bg-slate-50 rounded animate-pulse"></div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </aside>
+
+                {/* Main Content Skeleton */}
+                <main className="flex-1 overflow-y-auto bg-white flex flex-col no-scrollbar">
+                    {/* Video Placeholder */}
+                    <div className="aspect-video w-full max-h-[80vh] bg-slate-900 flex items-center justify-center overflow-hidden">
+                        <div className="h-20 w-20 rounded-full border-4 border-slate-800 flex items-center justify-center">
+                            <div className="h-12 w-12 bg-slate-800 rounded-lg animate-pulse"></div>
+                        </div>
+                    </div>
+
+                    {/* Content Section Placeholder */}
+                    <div className="p-8 space-y-10">
+                        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                            <div className="space-y-4">
+                                <div className="flex gap-2">
+                                    <div className="h-5 w-24 bg-slate-100 rounded-lg animate-pulse"></div>
+                                    <div className="h-5 w-24 bg-slate-100 rounded-lg animate-pulse"></div>
+                                </div>
+                                <div className="h-10 w-96 bg-slate-100 rounded-xl animate-pulse"></div>
+                            </div>
+                            <div className="flex gap-3">
+                                <div className="h-12 w-32 bg-slate-100 rounded-2xl animate-pulse"></div>
+                                <div className="h-12 w-32 bg-slate-100 rounded-2xl animate-pulse"></div>
+                            </div>
+                        </div>
+
+                        {/* Progress Placeholder */}
+                        <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-5 space-y-4">
+                            <div className="flex justify-between">
+                                <div className="space-y-2">
+                                    <div className="h-3 w-24 bg-slate-200 rounded animate-pulse"></div>
+                                    <div className="h-4 w-48 bg-slate-200 rounded animate-pulse"></div>
+                                </div>
+                                <div className="h-6 w-20 bg-slate-200 rounded-full animate-pulse"></div>
+                            </div>
+                        </div>
+
+                        {/* Tabs Placeholder */}
+                        <div className="flex gap-8 border-b border-slate-100">
+                            {[1, 2, 3].map((i) => (
+                                <div key={i} className="py-4 h-12 w-24 bg-white relative overflow-hidden">
+                                    <div className="h-4 w-full bg-slate-100 rounded animate-pulse"></div>
+                                </div>
+                            ))}
+                        </div>
+
+                        {/* Body Text Placeholder */}
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
+                            <div className="lg:col-span-2 space-y-6">
+                                <div className="h-6 w-48 bg-slate-100 rounded animate-pulse"></div>
+                                <div className="space-y-3">
+                                    <div className="h-4 w-full bg-slate-50 rounded animate-pulse"></div>
+                                    <div className="h-4 w-full bg-slate-50 rounded animate-pulse"></div>
+                                    <div className="h-4 w-2/3 bg-slate-50 rounded animate-pulse"></div>
+                                </div>
+                            </div>
+                            <div className="h-32 bg-slate-50 rounded-2xl border border-slate-100 animate-pulse"></div>
+                        </div>
+                    </div>
                 </main>
             </div>
         </div>
