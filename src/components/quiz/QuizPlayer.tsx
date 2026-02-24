@@ -29,6 +29,8 @@ interface QuizResult {
     earnedPoints: number;
     totalPoints: number;
     passingScore: number;
+    feedback?: string;
+    submittedAt?: string;
 }
 
 interface QuizPlayerProps {
@@ -44,23 +46,41 @@ export default function QuizPlayer({ quizId, token, onComplete }: QuizPlayerProp
     const [answers, setAnswers] = useState<Record<string, string>>({}); // questionId -> optionId
     const [submitting, setSubmitting] = useState(false);
     const [result, setResult] = useState<QuizResult | null>(null);
+    const [lastSubmission, setLastSubmission] = useState<QuizResult | null>(null);
+    const [isViewingHistory, setIsViewingHistory] = useState(false);
 
     useEffect(() => {
-        const fetchQuiz = async () => {
+        const loadInitialData = async () => {
             try {
                 setLoading(true);
-                const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/Quizzes/${quizId}`);
-                if (!res.ok) throw new Error('Failed to load quiz');
-                const result = await res.json();
-                setQuiz(result.data); // Extract from the 'data' wrapper
+
+                // Fetch Quiz
+                const quizRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/Quizzes/${quizId}`);
+                if (!quizRes.ok) throw new Error('Failed to load quiz');
+                const quizData = await quizRes.json();
+                setQuiz(quizData.data);
+
+                // Fetch Latest Submission
+                if (token) {
+                    const subRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/Quizzes/${quizId}/latest-submission`, {
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    });
+                    if (subRes.ok) {
+                        const subData = await subRes.json();
+                        if (subData.data) {
+                            setLastSubmission(subData.data);
+                            setIsViewingHistory(true);
+                        }
+                    }
+                }
             } catch (err) {
-                setError('Could not load quiz. Please try again.');
+                setError('Could not load quiz information. Please try again.');
             } finally {
                 setLoading(false);
             }
         };
-        fetchQuiz();
-    }, [quizId]);
+        loadInitialData();
+    }, [quizId, token]);
 
     const selectAnswer = (questionId: string, optionId: string) => {
         if (result) return; // Don't allow changes after submission
@@ -107,6 +127,7 @@ export default function QuizPlayer({ quizId, token, onComplete }: QuizPlayerProp
     const handleRetry = () => {
         setResult(null);
         setAnswers({});
+        setIsViewingHistory(false);
     };
 
     if (loading) return (
@@ -136,8 +157,11 @@ export default function QuizPlayer({ quizId, token, onComplete }: QuizPlayerProp
                     <h2 className="text-2xl font-bold text-gray-800 mb-1">
                         {result.isPassed ? 'Congratulations! 🎉' : 'Keep Trying!'}
                     </h2>
-                    <p className="text-gray-500 text-sm">
-                        {result.isPassed ? "You passed the quiz!" : "You didn't reach the passing score this time."}
+                    <p className={`text-sm font-medium ${result.isPassed ? 'text-green-600' : 'text-amber-600'} mb-2`}>
+                        {result.feedback}
+                    </p>
+                    <p className="text-gray-500 text-xs">
+                        {result.isPassed ? "You've successfully mastered this module." : "You didn't reach the passing score this time."}
                     </p>
                 </div>
 
@@ -166,6 +190,62 @@ export default function QuizPlayer({ quizId, token, onComplete }: QuizPlayerProp
                         <LuRotateCcw size={16} /> Try Again
                     </button>
                 )}
+            </div>
+        );
+    }
+
+    if (isViewingHistory && lastSubmission) {
+        return (
+            <div className="bg-white rounded-2xl shadow-lg border border-gray-100 p-8 space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+                <div className="flex items-center justify-between">
+                    <div>
+                        <h2 className="text-2xl font-bold text-slate-900">Quiz History</h2>
+                        <p className="text-slate-500 text-sm mt-1">Review your latest attempt and feedback</p>
+                    </div>
+                    <div className={`px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest ${lastSubmission.isPassed ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}`}>
+                        {lastSubmission.isPassed ? 'Previously Passed' : 'Needs Improvement'}
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="space-y-4">
+                        <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100">
+                            <p className="text-xs font-black uppercase tracking-[0.2em] text-slate-400 mb-4">Latest Result</p>
+                            <div className="flex items-end gap-3">
+                                <span className="text-5xl font-black text-slate-900">{Math.round(lastSubmission.score)}%</span>
+                                <span className="text-slate-400 font-bold mb-1.5">Score</span>
+                            </div>
+                            <div className="mt-6 flex items-center gap-4 text-xs font-bold text-slate-500 uppercase tracking-widest">
+                                <span>{lastSubmission.earnedPoints} Points</span>
+                                <span>•</span>
+                                <span>{new Date(lastSubmission.submittedAt!).toLocaleDateString()}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="bg-emerald-50/50 rounded-2xl p-6 border border-emerald-100/50 flex flex-col justify-center">
+                        <div className="flex items-center gap-2 text-emerald-600 mb-3">
+                            <LuTrophy size={18} />
+                            <span className="text-xs font-black uppercase tracking-widest">Instructor Feedback</span>
+                        </div>
+                        <p className="text-slate-600 font-medium italic leading-relaxed">
+                            "{lastSubmission.feedback}"
+                        </p>
+                    </div>
+                </div>
+
+                <div className="pt-4 border-t border-slate-100 flex items-center justify-center gap-4">
+                    <button
+                        onClick={() => setIsViewingHistory(false)}
+                        className="group relative flex-1 sm:flex-none px-10 py-5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl text-sm font-black uppercase tracking-widest shadow-xl shadow-emerald-500/20 hover:shadow-2xl hover:shadow-emerald-500/40 transition-all duration-300 flex items-center justify-center gap-3 hover:-translate-y-1 active:translate-y-0 active:scale-95 overflow-hidden"
+                    >
+                        {/* Shimmer overlay effect */}
+                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent -translate-x-full group-hover:animate-shimmer" />
+
+                        <LuRotateCcw size={20} className="transition-transform duration-700 group-hover:rotate-[360deg]" />
+                        <span className="relative">Start Fresh Attempt</span>
+                    </button>
+                </div>
             </div>
         );
     }
