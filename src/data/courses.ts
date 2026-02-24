@@ -25,7 +25,14 @@ export interface Module {
     id: number | string;
     title: string;
     lessons: Lesson[];
+    quizzes?: Quiz[];
     duration?: string;
+}
+
+export interface Quiz {
+    id: number | string;
+    title: string;
+    position?: number;
 }
 
 export interface Lesson {

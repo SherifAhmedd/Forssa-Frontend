@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
     LuImage, LuSave, LuUpload, LuDollarSign, LuBookOpen, LuTag, LuType,
@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { createClient } from '@/utils/supabase/client';
 import { formatLessonDuration } from '@/utils/courseDuration';
 import { categories as courseCategories } from '@/data/courses';
+import QuizBuilder, { QuizInput } from '@/components/quiz/QuizBuilder';
 
 interface Lesson {
     id: string;
@@ -24,12 +25,15 @@ interface Module {
     title: string;
     lessons: Lesson[];
     isOpen: boolean;
+    quiz?: QuizInput;
+    showQuizBuilder?: boolean;
 }
 
 export default function CreateCoursePage() {
     const [isLoading, setIsLoading] = useState(false);
     const [message, setMessage] = useState<string | null>(null);
     const [requiresPosition, setRequiresPosition] = useState(false);
+    const isSubmittingRef = useRef(false);
     const router = useRouter();
     const supabase = createClient();
 
@@ -191,6 +195,9 @@ export default function CreateCoursePage() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        // Guard against double-submission
+        if (isSubmittingRef.current) return;
+        isSubmittingRef.current = true;
         setMessage(null);
         setRequiresPosition(false);
         setIsLoading(true);
@@ -347,6 +354,39 @@ export default function CreateCoursePage() {
                         throw new Error(lessonError.message);
                     }
                 }
+
+                // Save quiz if exists on this module
+                if (moduleItem.quiz) {
+                    setMessage(`Saving quiz for Module ${moduleIndex + 1}...`);
+                    const { data: { session } } = await supabase.auth.getSession();
+                    const token = session?.access_token;
+
+                    const quizPayload = {
+                        moduleId: newModuleId,
+                        title: moduleItem.quiz.title,
+                        description: moduleItem.quiz.description,
+                        passingScore: moduleItem.quiz.passingScore,
+                        position: 1,
+                        questions: moduleItem.quiz.questions.map((q, qi) => ({
+                            text: q.text,
+                            points: q.points,
+                            options: q.options.map(o => ({ text: o.text, isCorrect: o.isCorrect }))
+                        }))
+                    };
+
+                    const quizRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/Quizzes`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+                        },
+                        body: JSON.stringify(quizPayload)
+                    });
+
+                    if (!quizRes.ok) {
+                        console.warn('Quiz save failed (non-critical):', await quizRes.text());
+                    }
+                }
             }
 
             setMessage('Success! Redirecting to dashboard...');
@@ -360,6 +400,7 @@ export default function CreateCoursePage() {
             setMessage(`Error: ${errorMessage}`);
         } finally {
             setIsLoading(false);
+            isSubmittingRef.current = false;
         }
     };
 
@@ -579,14 +620,41 @@ export default function CreateCoursePage() {
                                                     </div>
                                                 ))}
 
-                                                <button
-                                                    type="button"
-                                                    onClick={() => addLesson(module.id)}
-                                                    className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 py-3 text-sm font-semibold text-slate-500 hover:border-primary hover:text-primary transition-colors"
-                                                >
-                                                    <LuPlus className="h-4 w-4" />
-                                                    Add Lesson
-                                                </button>
+                                                <div className="flex gap-2 mt-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => addLesson(module.id)}
+                                                        className="flex-1 flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 py-3 text-sm font-semibold text-slate-500 hover:border-primary hover:text-primary transition-colors"
+                                                    >
+                                                        <LuPlus className="h-4 w-4" />
+                                                        Add Lesson
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setModules(modules.map(m => m.id === module.id ? { ...m, showQuizBuilder: !m.showQuizBuilder } : m))}
+                                                        className={`flex items-center gap-2 px-4 rounded-xl border-2 border-dashed py-3 text-sm font-semibold transition-colors ${module.quiz ? 'border-green-300 text-green-600 hover:border-green-400' : 'border-slate-200 text-slate-500 hover:border-purple-400 hover:text-purple-600'}`}
+                                                    >
+                                                        <LuPlus className="h-4 w-4" />
+                                                        {module.quiz ? '✓ Quiz Added' : 'Add Quiz'}
+                                                    </button>
+                                                </div>
+
+                                                {/* Quiz Builder */}
+                                                {module.showQuizBuilder && (
+                                                    <div className="mt-3">
+                                                        <QuizBuilder
+                                                            initialData={module.quiz}
+                                                            onSave={(quiz) => {
+                                                                setModules(modules.map(m =>
+                                                                    m.id === module.id
+                                                                        ? { ...m, quiz, showQuizBuilder: false }
+                                                                        : m
+                                                                ));
+                                                            }}
+                                                            onCancel={() => setModules(modules.map(m => m.id === module.id ? { ...m, showQuizBuilder: false } : m))}
+                                                        />
+                                                    </div>
+                                                )}
                                             </div>
                                         )}
                                     </div>

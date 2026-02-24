@@ -135,7 +135,10 @@ export default function InstructorDashboard() {
             const { data: { session } } = await supabase.auth.getSession();
             const token = session?.access_token;
 
-            const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/Courses/${courseId}`, {
+            const apiUrl = `${process.env.NEXT_PUBLIC_API_URL}/api/Courses/${courseId}`;
+            console.log('Attempting to delete course at:', apiUrl);
+
+            const response = await fetch(apiUrl, {
                 method: 'DELETE',
                 headers: {
                     'Authorization': token ? `Bearer ${token}` : '',
@@ -143,8 +146,14 @@ export default function InstructorDashboard() {
             });
 
             if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(errorData.message || 'Failed to delete course through backend');
+                let errorMsg = 'Failed to delete course through backend';
+                try {
+                    const errorData = await response.json();
+                    errorMsg = errorData.message || errorMsg;
+                } catch (e) {
+                    console.error('Could not parse error response:', e);
+                }
+                throw new Error(errorMsg);
             }
 
             setMyCourses(myCourses.filter(c => c.id !== String(courseId)));

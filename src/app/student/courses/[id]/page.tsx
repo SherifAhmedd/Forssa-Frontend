@@ -106,9 +106,17 @@ export default function CourseDetailedPage() {
 
             const mappedModules = await Promise.all(
                 (modulesData || []).map(async (moduleRow, moduleIndex) => {
+                    // Fetch lessons
                     const { data: lessonsData } = await supabase
                         .from('lessons')
                         .select('*')
+                        .eq('module_id', moduleRow.id)
+                        .order('position', { ascending: true });
+
+                    // Fetch quizzes
+                    const { data: quizzesData } = await supabase
+                        .from('quizzes')
+                        .select('id, title, position')
                         .eq('module_id', moduleRow.id)
                         .order('position', { ascending: true });
 
@@ -133,6 +141,11 @@ export default function CourseDetailedPage() {
                         id: String(moduleRow.id),
                         title: String(moduleRow.title || `Module ${moduleIndex + 1}`),
                         lessons: normalizedLessons.map(({ seconds, ...lesson }) => lesson),
+                        quizzes: (quizzesData || []).map(q => ({
+                            id: String(q.id),
+                            title: String(q.title),
+                            position: Number(q.position)
+                        })),
                         moduleSeconds: normalizedLessons.reduce((acc, lesson) => acc + lesson.seconds, 0),
                         duration: formatCourseDuration(
                             normalizedLessons.reduce((acc, lesson) => acc + lesson.seconds, 0),
