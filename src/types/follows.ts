@@ -33,6 +33,7 @@ export interface HomeFeedDTO {
     role: 'Student' | 'Instructor' | string;
     newCourses: HomeCourseFeedItemDTO[];
     newCertificates: HomeCertificateFeedItemDTO[];
+    newFollowers: FollowUserItemDTO[];
 }
 
 export interface UserConnectionsDTO {
