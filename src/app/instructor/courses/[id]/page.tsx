@@ -139,6 +139,11 @@ export default function CourseDetailedPage() {
                 0,
             );
 
+            const { count: realEnrollmentCount } = await supabase
+                .from('enrollments')
+                .select('*', { count: 'exact', head: true })
+                .eq('course_id', courseId);
+
 
             const mappedCourse: Course = {
                 id: String(courseData.id),
@@ -149,7 +154,7 @@ export default function CourseDetailedPage() {
                 instructorId: String(courseData.instructor_id || ''),
                 price: Number(courseData.price ?? 0),
                 rating: 4.8,
-                studentCount: 15420,
+                studentCount: realEnrollmentCount || 0,
                 duration: formatCourseDuration(totalCourseSeconds),
                 category: String(courseData.category || 'General'),
                 level: String(courseData.level || 'All Levels'),

@@ -94,11 +94,13 @@ export function Navbar() {
 
     const navLinks = isInstructorPage
         ? [
+            { id: 'home', href: '/instructor/home', label: 'Home' },
             { id: 'dashboard', href: '/instructor/dashboard', label: 'Dashboard' },
             { id: 'courses', href: '/instructor/courses', label: 'Courses' },
         ]
         : userRole === 'student'
             ? [
+                { id: 'home', href: '/student/home', label: 'Home' },
                 { id: 'dashboard', href: '/student/dashboard', label: 'Dashboard' },
                 { id: 'courses', href: '/student/courses', label: 'Courses' },
             ]
@@ -137,13 +139,20 @@ export function Navbar() {
         };
     }, [pathname, userRole, isMounted, isInstructorPage]);
 
-    const isActive = (id: string) => {
-        if (pathname === '/' && userRole !== 'student' && !isInstructorPage) return activeSection === id;
+    const isActive = (id: string, href: string) => {
+        if (href.startsWith('#')) {
+            if (pathname !== '/' || userRole === 'student' || isInstructorPage) return false;
+            return activeSection === id;
+        }
 
-        const prefix = isInstructorPage ? '/instructor' : (userRole === 'student' ? '/student' : '');
-        const targetPath = `${prefix}/${id}`;
+        if (href === '/') {
+            if (pathname === '/' && userRole !== 'student' && !isInstructorPage) {
+                return activeSection === 'home';
+            }
+            return pathname === '/';
+        }
 
-        return pathname === targetPath || pathname.startsWith(targetPath);
+        return pathname === href || pathname.startsWith(`${href}/`);
     };
 
     const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
@@ -190,6 +199,7 @@ export function Navbar() {
 
         const profileLinks = isInstructorPage
             ? [
+                { label: 'Profile', href: '/instructor/profile', icon: LuUser },
                 { label: 'Edit Profile', href: '/instructor/profile/edit', icon: LuSettings },
             ]
             : [
@@ -271,7 +281,7 @@ export function Navbar() {
                                     key={link.id}
                                     href={link.href}
                                     onClick={(e) => handleNavClick(e, link.href)}
-                                    className={`rounded-md px-3 py-2 text-base font-medium transition-all ${isActive(link.id)
+                                    className={`rounded-md px-3 py-2 text-base font-medium transition-all ${isActive(link.id, link.href)
                                         ? 'bg-accent text-primary'
                                         : 'text-gray-500 hover:text-gray-900'
                                         }`}
@@ -313,7 +323,7 @@ export function Navbar() {
                                 key={link.id}
                                 href={link.href}
                                 onClick={(e) => handleNavClick(e, link.href)}
-                                className={`block rounded-md px-3 py-2 text-base font-medium transition-all ${isActive(link.id)
+                                className={`block rounded-md px-3 py-2 text-base font-medium transition-all ${isActive(link.id, link.href)
                                     ? 'bg-accent text-primary'
                                     : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
                                     }`}
@@ -344,18 +354,30 @@ export function Navbar() {
                                     <div className="px-3 py-2 text-xs font-semibold text-slate-400 uppercase tracking-wider">
                                         {isInstructorPage ? 'Instructor' : 'Student'} Account
                                     </div>
-                                    {/* For instructor: only Edit Profile; for student: Profile + Edit Profile */}
+                                    {/* For instructor and student: Profile + Edit Profile */}
                                     {isInstructorPage ? (
-                                        <Link
-                                            href="/instructor/profile/edit"
-                                            onClick={() => setIsMenuOpen(false)}
-                                            className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
-                                        >
-                                            <div className="flex items-center gap-2">
-                                                <LuSettings className="h-5 w-5" />
-                                                Edit Profile
-                                            </div>
-                                        </Link>
+                                        <>
+                                            <Link
+                                                href="/instructor/profile"
+                                                onClick={() => setIsMenuOpen(false)}
+                                                className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+                                            >
+                                                <div className="flex items-center gap-2">
+                                                    <LuUser className="h-5 w-5" />
+                                                    Profile
+                                                </div>
+                                            </Link>
+                                            <Link
+                                                href="/instructor/profile/edit"
+                                                onClick={() => setIsMenuOpen(false)}
+                                                className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+                                            >
+                                                <div className="flex items-center gap-2">
+                                                    <LuSettings className="h-5 w-5" />
+                                                    Edit Profile
+                                                </div>
+                                            </Link>
+                                        </>
                                     ) : (
                                         <>
                                             <Link

@@ -6,11 +6,13 @@ import Link from 'next/link';
 import {
     LuStar, LuUsers, LuClock, LuCirclePlay,
     LuCircleCheck, LuChevronDown, LuChevronUp,
-    LuDownload, LuLayoutGrid, LuGraduationCap, LuFileText, LuLock, LuPlay, LuExternalLink
+    LuLayoutGrid, LuGraduationCap, LuFileText, LuLock, LuPlay, LuExternalLink
 } from 'react-icons/lu';
 import { Course } from '@/data/courses';
 import { createClient } from '@/utils/supabase/client';
 import { formatCourseDuration, getLessonDurationSeconds } from '@/utils/courseDuration';
+import { FollowButton } from '@/components/follows/FollowButton';
+import { useFollowsData } from '../../hooks/useFollowsData';
 
 interface CourseDetailsProps {
     course: Course;
@@ -23,10 +25,14 @@ export function CourseDetails({ course }: CourseDetailsProps) {
     const [isEnrolling, setIsEnrolling] = useState(false);
     const [isInstructor, setIsInstructor] = useState(false);
     const [completedLessons, setCompletedLessons] = useState<Set<string>>(new Set());
+    const [instructorFollowTargetId, setInstructorFollowTargetId] = useState('');
+    const [instructorSupabaseId, setInstructorSupabaseId] = useState('');
+    const [followError, setFollowError] = useState('');
     const router = useRouter();
     const pathname = usePathname() || '';
     const isInstructorRoute = pathname.startsWith('/instructor');
     const supabase = createClient();
+    const { following, refreshAll: refreshFollows } = useFollowsData();
 
     useEffect(() => {
         let isMounted = true;
@@ -120,6 +126,45 @@ export function CourseDetails({ course }: CourseDetailsProps) {
         return () => { isMounted = false; clearTimeout(timeoutId); };
     }, [course.id, course.instructorId, (course as any).instructor_id, isInstructorRoute]);
 
+    useEffect(() => {
+        let isMounted = true;
+
+        const resolveInstructorFollowId = async () => {
+            const rawInstructorId = String(course.instructorId || (course as any).instructor_id || '').trim();
+            if (!rawInstructorId) {
+                if (isMounted) {
+                    setInstructorFollowTargetId('');
+                    setInstructorSupabaseId('');
+                }
+                return;
+            }
+
+            const bySupabaseId = await supabase
+                .from('Users')
+                .select('id, SupabaseId')
+                .eq('SupabaseId', rawInstructorId)
+                .maybeSingle();
+
+            let resolvedRecord = bySupabaseId.data;
+            if (!resolvedRecord) {
+                const byInternalId = await supabase
+                    .from('Users')
+                    .select('id, SupabaseId')
+                    .eq('id', rawInstructorId)
+                    .maybeSingle();
+                resolvedRecord = byInternalId.data;
+            }
+
+            if (isMounted) {
+                setInstructorFollowTargetId(String(resolvedRecord?.id || rawInstructorId));
+                setInstructorSupabaseId(String(resolvedRecord?.SupabaseId || ''));
+            }
+        };
+
+        resolveInstructorFollowId();
+        return () => { isMounted = false; };
+    }, [course.instructorId, (course as any).instructor_id]);
+
     const firstLessonVideoUrl = course.modules
         .flatMap((moduleItem) => moduleItem.lessons)
         .map((lessonItem) => (lessonItem as any).videoUrl)
@@ -199,6 +244,10 @@ export function CourseDetails({ course }: CourseDetailsProps) {
     const displayDuration = course.duration || computedDurationFromLessons;
     const instructorProfileBasePath = isInstructorRoute ? '/instructor/instructors' : '/student/instructors';
     const instructorBio = String(course.authorBio || '').trim();
+    const isFollowingInstructor = following.some((item) => (
+        item.userId === instructorFollowTargetId
+        || (instructorSupabaseId && item.supabaseId === instructorSupabaseId)
+    ));
     const getModuleDuration = (module: Course['modules'][number]) => {
         if (module.duration) return module.duration;
 
@@ -250,8 +299,10 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                 </div>
                             </div>
 
-                            <div className="mt-8 text-sm text-white/70 font-medium">
-                                Created by <span className="text-emerald-400 underline cursor-pointer font-bold">{course.author}</span>
+                            <div className="mt-8 flex flex-wrap items-center gap-3 text-sm text-white/70 font-medium">
+                                <span>
+                                    Created by <span className="text-emerald-400 underline cursor-pointer font-bold">{course.author}</span>
+                                </span>
                             </div>
                         </div>
 
@@ -354,11 +405,24 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                     </div>
                                 )}
                                 <div>
-                                    <h3 className="text-xl font-bold text-secondary">{course.author}</h3>
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <h3 className="text-xl font-bold text-secondary">{course.author}</h3>
+                                        {!isInstructorRoute && instructorFollowTargetId && (
+                                            <FollowButton
+                                                targetUserId={instructorFollowTargetId}
+                                                isFollowing={isFollowingInstructor}
+                                                onMutationSuccess={refreshFollows}
+                                                onError={setFollowError}
+                                            />
+                                        )}
+                                    </div>
                                     <p className="text-slate-500 font-medium">{course.instructorPosition || 'Instructor'} • {(course.instructorTotalStudents || 0).toLocaleString()} students</p>
                                     <p className="text-sm text-slate-400 mt-1 max-w-md">
                                         {instructorBio || 'This instructor has not added a bio yet.'}
                                     </p>
+                                    {followError && (
+                                        <p className="mt-2 text-xs text-rose-500">{followError}</p>
+                                    )}
                                     {course.instructorId && (
                                         <Link
                                             href={`${instructorProfileBasePath}/${course.instructorId}`}
@@ -412,11 +476,6 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                     ) : (
                                         "Buy Now"
                                     )}
-                                </button>
-
-                                <button className="w-full bg-white text-secondary border border-slate-200 font-bold py-4 rounded-2xl hover:bg-slate-50 transition-all flex items-center justify-center gap-2">
-                                    <LuDownload className="h-5 w-5" />
-                                    Download for Offline
                                 </button>
 
                                 <div className="pt-6 space-y-4 border-t border-slate-50">

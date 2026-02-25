@@ -3,10 +3,19 @@
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { LuBookOpen, LuUsers, LuClock, LuStar, LuTrendingUp, LuSettings, LuLogOut, LuPlus, LuTrash2 } from 'react-icons/lu';
+import { LuBookOpen, LuUsers, LuClock, LuStar, LuTrendingUp, LuPlus, LuTrash2 } from 'react-icons/lu';
 import { createClient } from '@/utils/supabase/client';
 
 const DEFAULT_AVATAR = 'https://ui-avatars.com/api/?name=Instructor&background=EEF2FF&color=312E81';
+
+interface FollowedStudentCertificateUpdate {
+    id: string;
+    studentId: string;
+    studentName: string;
+    courseId: string;
+    courseTitle: string;
+    completedAt: string | null;
+}
 
 export default function InstructorDashboard() {
     const [totalCoursesCount, setTotalCoursesCount] = useState(0);
@@ -30,7 +39,20 @@ export default function InstructorDashboard() {
         bio: '',
     });
     const [isLoadingStats, setIsLoadingStats] = useState(true);
+    const [followedStudentUpdates, setFollowedStudentUpdates] = useState<FollowedStudentCertificateUpdate[]>([]);
+    const [isFollowedStudentUpdatesLoading, setIsFollowedStudentUpdatesLoading] = useState(true);
     const supabase = createClient();
+
+    const formatRelativeDate = (value: string | null) => {
+        if (!value) return 'Recently';
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return 'Recently';
+        return date.toLocaleDateString(undefined, {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+        });
+    };
 
     useEffect(() => {
         const loadDashboardData = async () => {
@@ -50,6 +72,221 @@ export default function InstructorDashboard() {
                 avatar: metadata.avatar_url || prev.avatar,
                 bio: metadata.bio || '',
             }));
+
+            // Follow feed: students that this instructor follows -> newly earned certificates
+            try {
+                setIsFollowedStudentUpdatesLoading(true);
+
+                const { data: currentUserRecord } = await supabase
+                    .from('Users')
+                    .select('id')
+                    .eq('SupabaseId', user.id)
+                    .maybeSingle();
+
+                const currentUserInternalId = String(currentUserRecord?.id || '').trim();
+
+                const followerFilters = [
+                    `follower_id.eq.${user.id}`,
+                    currentUserInternalId ? `follower_id.eq.${currentUserInternalId}` : '',
+                ].filter(Boolean).join(',');
+
+                if (!followerFilters) {
+                    setFollowedStudentUpdates([]);
+                } else {
+                    const { data: followsData, error: followsError } = await supabase
+                        .from('follows')
+                        .select('following_id, created_at')
+                        .or(followerFilters)
+                        .order('created_at', { ascending: false });
+
+                    if (followsError || !followsData?.length) {
+                        setFollowedStudentUpdates([]);
+                    } else {
+                        const followedIds = Array.from(new Set(
+                            followsData
+                                .map((entry) => String(entry.following_id || '').trim())
+                                .filter(Boolean)
+                        ));
+
+                        if (followedIds.length === 0) {
+                            setFollowedStudentUpdates([]);
+                        } else {
+                            const [usersByInternalRes, usersBySupabaseRes] = await Promise.all([
+                                supabase
+                                    .from('Users')
+                                    .select('id, SupabaseId, FullName, Email, Role')
+                                    .in('id', followedIds),
+                                supabase
+                                    .from('Users')
+                                    .select('id, SupabaseId, FullName, Email, Role')
+                                    .in('SupabaseId', followedIds),
+                            ]);
+
+                            const mergedStudents = new Map<string, any>();
+                            [...(usersByInternalRes.data || []), ...(usersBySupabaseRes.data || [])].forEach((record) => {
+                                const roleValue = String(record.Role || '').toLowerCase();
+                                if (roleValue && !roleValue.includes('student')) return;
+
+                                const key = String(record.id || record.SupabaseId || '');
+                                if (!key) return;
+                                mergedStudents.set(key, record);
+                            });
+
+                            const studentRecords = Array.from(mergedStudents.values());
+                            const studentInternalIds = Array.from(new Set(
+                                studentRecords
+                                    .map((record) => String(record.id || '').trim())
+                                    .filter(Boolean)
+                            ));
+
+                            if (studentInternalIds.length === 0) {
+                                setFollowedStudentUpdates([]);
+                            } else {
+                                const { data: enrollmentsData } = await supabase
+                                    .from('enrollments')
+                                    .select('student_id, course_id')
+                                    .in('student_id', studentInternalIds);
+
+                                const enrollments = enrollmentsData || [];
+                                const enrolledCourseIds = Array.from(new Set(enrollments.map((row) => String(row.course_id)).filter(Boolean)));
+
+                                if (enrolledCourseIds.length === 0) {
+                                    setFollowedStudentUpdates([]);
+                                } else {
+                                    const { data: modulesData } = await supabase
+                                        .from('modules')
+                                        .select('id, course_id')
+                                        .in('course_id', enrolledCourseIds);
+
+                                    const modules = modulesData || [];
+                                    const moduleIds = Array.from(new Set(modules.map((row) => String(row.id)).filter(Boolean)));
+
+                                    if (moduleIds.length === 0) {
+                                        setFollowedStudentUpdates([]);
+                                    } else {
+                                        const { data: lessonsData } = await supabase
+                                            .from('lessons')
+                                            .select('id, module_id')
+                                            .in('module_id', moduleIds);
+
+                                        const lessons = lessonsData || [];
+                                        if (lessons.length === 0) {
+                                            setFollowedStudentUpdates([]);
+                                        } else {
+                                            const lessonIds = lessons.map((row) => String(row.id)).filter(Boolean);
+                                            const { data: progressData } = await supabase
+                                                .from('lesson_progress')
+                                                .select('user_id, lesson_id, completed_at, is_completed')
+                                                .in('user_id', studentInternalIds)
+                                                .in('lesson_id', lessonIds)
+                                                .eq('is_completed', true);
+
+                                            const progress = progressData || [];
+                                            const moduleToCourse = new Map<string, string>();
+                                            modules.forEach((row) => {
+                                                moduleToCourse.set(String(row.id), String(row.course_id));
+                                            });
+
+                                            const courseLessons = new Map<string, string[]>();
+                                            lessons.forEach((row) => {
+                                                const courseId = moduleToCourse.get(String(row.module_id));
+                                                if (!courseId) return;
+                                                const current = courseLessons.get(courseId) || [];
+                                                current.push(String(row.id));
+                                                courseLessons.set(courseId, current);
+                                            });
+
+                                            const studentCourseProgress = new Map<string, { lessons: Set<string>; latest: string | null }>();
+                                            progress.forEach((row) => {
+                                                const studentId = String(row.user_id);
+                                                const lessonId = String(row.lesson_id);
+                                                const courseId = (() => {
+                                                    const lesson = lessons.find((item) => String(item.id) === lessonId);
+                                                    if (!lesson) return '';
+                                                    return moduleToCourse.get(String(lesson.module_id)) || '';
+                                                })();
+
+                                                if (!courseId) return;
+
+                                                const key = `${studentId}::${courseId}`;
+                                                const current = studentCourseProgress.get(key) || { lessons: new Set<string>(), latest: null };
+                                                current.lessons.add(lessonId);
+
+                                                const completedAt = row.completed_at ? String(row.completed_at) : null;
+                                                if (completedAt && (!current.latest || new Date(completedAt).getTime() > new Date(current.latest).getTime())) {
+                                                    current.latest = completedAt;
+                                                }
+
+                                                studentCourseProgress.set(key, current);
+                                            });
+
+                                            const { data: coursesData } = await supabase
+                                                .from('courses')
+                                                .select('id, title')
+                                                .in('id', enrolledCourseIds);
+
+                                            const courseTitleMap = new Map<string, string>();
+                                            (coursesData || []).forEach((row) => {
+                                                courseTitleMap.set(String(row.id), String(row.title || 'Untitled Course'));
+                                            });
+
+                                            const studentNameMap = new Map<string, string>();
+                                            studentRecords.forEach((record) => {
+                                                const name = String(record.FullName || '').trim()
+                                                    || String(record.Email || '').split('@')[0]
+                                                    || 'Student';
+                                                const internalId = String(record.id || '').trim();
+                                                if (internalId) {
+                                                    studentNameMap.set(internalId, name);
+                                                }
+                                            });
+
+                                            const updates: FollowedStudentCertificateUpdate[] = [];
+                                            enrollments.forEach((row) => {
+                                                const studentId = String(row.student_id || '');
+                                                const courseId = String(row.course_id || '');
+                                                if (!studentId || !courseId) return;
+
+                                                const courseLessonIds = courseLessons.get(courseId) || [];
+                                                if (courseLessonIds.length === 0) return;
+
+                                                const progressKey = `${studentId}::${courseId}`;
+                                                const progressRecord = studentCourseProgress.get(progressKey);
+                                                if (!progressRecord) return;
+
+                                                const isComplete = courseLessonIds.every((lessonId) => progressRecord.lessons.has(lessonId));
+                                                if (!isComplete) return;
+
+                                                updates.push({
+                                                    id: `${studentId}-${courseId}`,
+                                                    studentId,
+                                                    studentName: studentNameMap.get(studentId) || 'Student',
+                                                    courseId,
+                                                    courseTitle: courseTitleMap.get(courseId) || 'Untitled Course',
+                                                    completedAt: progressRecord.latest,
+                                                });
+                                            });
+
+                                            updates.sort((a, b) => {
+                                                const aTime = a.completedAt ? new Date(a.completedAt).getTime() : 0;
+                                                const bTime = b.completedAt ? new Date(b.completedAt).getTime() : 0;
+                                                return bTime - aTime;
+                                            });
+
+                                            setFollowedStudentUpdates(updates.slice(0, 8));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error('Failed to load followed students certificate updates:', error);
+                setFollowedStudentUpdates([]);
+            } finally {
+                setIsFollowedStudentUpdatesLoading(false);
+            }
 
             // Fetch Stats directly from Supabase for better performance
             try {
@@ -197,9 +434,7 @@ export default function InstructorDashboard() {
         <div className="min-h-screen bg-slate-50">
 
             <main className="container mx-auto px-4 py-8 sm:px-6 lg:px-8">
-                <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
-                    {/* Left Column - Dashboard Content */}
-                    <div className="lg:col-span-2 space-y-8">
+                <div className="space-y-8">
 
                         {/* Welcome Section */}
                         <div className="flex items-center justify-between">
@@ -281,56 +516,6 @@ export default function InstructorDashboard() {
                                 ))}
                             </div>
                         </div>
-                    </div>
-
-                    {/* Right Column - Profile Section */}
-                    <div className="lg:col-span-1">
-                        <div className="sticky top-24 space-y-6">
-                            {/* Profile Card */}
-                            <div className="overflow-hidden rounded-3xl bg-white text-center shadow-lg border border-slate-100">
-                                <div className="h-32 bg-gradient-to-br from-primary to-primary-hover"></div>
-                                <div className="px-6 pb-6">
-                                    <div className="relative -mt-16 mb-4 inline-block">
-                                        <div className="absolute inset-0 rounded-full bg-white opacity-20 blur-sm"></div>
-                                        <Image
-                                            src={instructor.avatar}
-                                            alt={instructor.name}
-                                            width={128}
-                                            height={128}
-                                            className="relative h-32 w-32 rounded-full border-4 border-white shadow-md object-cover"
-                                        />
-                                    </div>
-                                    <h2 className="text-xl font-bold text-slate-900">{instructor.name}</h2>
-                                    <p className="text-sm font-medium text-primary">{instructor.role}</p>
-
-                                    <p className="mt-4 text-sm text-slate-500 leading-relaxed">
-                                        {instructor.bio}
-                                    </p>
-
-                                    {/* Email */}
-                                    {instructor.email && (
-                                        <p className="mt-3 text-xs text-slate-400 font-medium truncate">
-                                            {instructor.email}
-                                        </p>
-                                    )}
-
-                                    <div className="mt-6 grid grid-cols-2 gap-4 border-t border-slate-100 pt-6">
-                                        <div className="text-center">
-                                            <span className="block text-xl font-bold text-slate-900">{totalCoursesCount}</span>
-                                            <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">Courses</span>
-                                        </div>
-                                        <div className="text-center">
-                                            <span className="block text-xl font-bold text-slate-900">4.8</span>
-                                            <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">Rating</span>
-                                        </div>
-                                    </div>
-
-
-                                </div>
-                            </div>
-
-                        </div>
-                    </div>
                 </div>
             </main>
 
