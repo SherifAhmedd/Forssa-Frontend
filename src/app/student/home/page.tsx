@@ -51,7 +51,7 @@ export default function StudentHomePage() {
 
                     <main className="space-y-4 lg:col-span-6">
                         <StudentHomeFeed
-                            items={homeFeed?.newCourses || []}
+                            homeFeed={homeFeed}
                             followingCount={following.length}
                             isLoading={loading.homeFeed}
                             errorMessage={errors.homeFeed}

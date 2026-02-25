@@ -93,11 +93,13 @@ const normalizeHomeFeed = (payload: any): HomeFeedDTO => {
 
     const newCoursesRows = readArrayCandidate(root, ['newCourses', 'NewCourses', 'courses', 'Courses']);
     const newCertificatesRows = readArrayCandidate(root, ['newCertificates', 'NewCertificates', 'certificates', 'Certificates']);
+    const newFollowersRows = readArrayCandidate(root, ['newFollowers', 'NewFollowers', 'followers', 'Followers']);
 
     return {
         role: toStringSafe(readAny(root, ['role', 'Role'])) || '',
         newCourses: newCoursesRows.map(mapHomeCourse),
         newCertificates: newCertificatesRows.map(mapHomeCertificate),
+        newFollowers: newFollowersRows.map(mapFollowUser),
     };
 };
 

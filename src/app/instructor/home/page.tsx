@@ -51,7 +51,7 @@ export default function InstructorHomePage() {
 
                     <main className="space-y-4 lg:col-span-6">
                         <InstructorHomeFeed
-                            items={homeFeed?.newCertificates || []}
+                            homeFeed={homeFeed}
                             followingCount={following.length}
                             isLoading={loading.homeFeed}
                             errorMessage={errors.homeFeed}
