@@ -19,6 +19,7 @@ interface DashboardCourse {
 export default function DashboardPage() {
     const [studentName, setStudentName] = useState('Student');
     const [stats, setStats] = useState([
+        { label: 'Total Points', value: '0', icon: LuMedal, color: 'text-amber-500', bg: 'bg-amber-50' },
         { label: 'Study Streak', value: '0 days', icon: LuFlame, color: 'text-orange-500', bg: 'bg-orange-50', dots: true, activeDots: 0 },
         { label: 'Courses', value: '0', icon: LuBookOpen, color: 'text-green-500', bg: 'bg-green-50' },
         { label: 'Certificates', value: '0', icon: LuMedal, color: 'text-blue-500', bg: 'bg-blue-50' },
@@ -80,6 +81,8 @@ export default function DashboardPage() {
 
             if (progressError) console.error('Progress fetch error:', progressError);
             console.log('Lessons completed:', progress?.length || 0);
+
+            const completedLessonIds = new Set((progress || []).map(p => p.lesson_id));
 
             // 3. Fetch Enrolled Courses detail
             if (enrolledCourseIds.length > 0) {
@@ -149,7 +152,7 @@ export default function DashboardPage() {
 
                         if (moduleIds.length > 0) {
                             const { data: allLessons } = await supabase.from('lessons').select('id, module_id').in('module_id', moduleIds);
-                            const completedLessonIds = new Set((progress || []).map(p => p.lesson_id));
+
 
                             // Group lessons by course
                             const courseLessonGroups: Record<string, string[]> = {};
@@ -176,12 +179,27 @@ export default function DashboardPage() {
                     console.error('Certificate calculation error:', e);
                 }
 
-                // 5. Calculate Stats
+                // 5. Fetch Points from Backend
+                let userPoints = 0;
+                try {
+                    const { data: { session } } = await supabase.auth.getSession();
+                    if (session?.access_token) {
+                        const pointsResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/UserProgress/points`, {
+                            headers: { 'Authorization': `Bearer ${session.access_token}` }
+                        });
+                        if (pointsResponse.ok) {
+                            const pointsData = await pointsResponse.json();
+                            userPoints = pointsData.data.points;
+                        }
+                    }
+                } catch (e) {
+                    console.error('Points fetch error:', e);
+                }
+
                 // Hours Learned
-                const completedLessonIds = (progress || []).map(p => p.lesson_id);
                 let totalMinutes = 0;
-                if (completedLessonIds.length > 0) {
-                    const { data: lessons } = await supabase.from('lessons').select('duration').in('id', completedLessonIds);
+                if (completedLessonIds.size > 0) {
+                    const { data: lessons } = await supabase.from('lessons').select('duration').in('id', Array.from(completedLessonIds));
                     (lessons || []).forEach(l => {
                         const parts = (l.duration || '0:00').split(':');
                         if (parts.length === 2) {
@@ -198,6 +216,7 @@ export default function DashboardPage() {
                 const uniqueDates = Array.from(new Set(completionDates)).length;
 
                 setStats([
+                    { label: 'Total Points', value: userPoints.toString(), icon: LuMedal, color: 'text-amber-500', bg: 'bg-amber-50' },
                     { label: 'Study Streak', value: `${uniqueDates} days`, icon: LuFlame, color: 'text-orange-500', bg: 'bg-orange-50', dots: true, activeDots: Math.min(uniqueDates, 6) },
                     { label: 'Courses', value: enrolledCourseIds.length.toString(), icon: LuBookOpen, color: 'text-green-500', bg: 'bg-green-50' },
                     { label: 'Certificates', value: certificateCount.toString(), icon: LuMedal, color: 'text-blue-500', bg: 'bg-blue-50' },
@@ -224,25 +243,44 @@ export default function DashboardPage() {
             <section className="py-8">
                 <div className="container mx-auto px-4 sm:px-6 lg:px-8">
                     {/* Stats Grid */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-                        {stats.map((stat: any, idx) => (
-                            <div key={idx} className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm transition-all hover:shadow-md">
-                                <div className="flex items-center gap-3 mb-4">
-                                    <div className={`p-2 rounded-lg ${stat.bg}`}>
-                                        <stat.icon className={`h-5 w-5 ${stat.color}`} />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 mb-8">
+                        {stats.map((stat: any, idx) => {
+                            const isPoints = stat.label === 'Total Points';
+                            const isAchiever = isPoints && parseInt(stat.value) >= 100;
+
+                            return (
+                                <div
+                                    key={idx}
+                                    className={`bg-white p-6 rounded-2xl border shadow-sm transition-all hover:shadow-md relative overflow-hidden ${isAchiever ? 'border-primary shadow-[0_0_20px_rgba(65,105,225,0.15)] bg-gradient-to-br from-white to-primary/5' : 'border-slate-100'}`}
+                                >
+                                    {isAchiever && (
+                                        <div className="absolute top-0 right-0 tr-x-1/3 -tr-y-1/3 w-16 h-16 bg-primary opacity-10 rounded-full blur-xl"></div>
+                                    )}
+
+                                    <div className="flex items-center gap-3 mb-4">
+                                        <div className={`p-2 rounded-lg ${stat.bg}`}>
+                                            <stat.icon className={`h-5 w-5 ${stat.color}`} />
+                                        </div>
+                                        <div className="flex flex-col">
+                                            <span className="text-sm font-semibold text-slate-400">{stat.label}</span>
+                                            {isAchiever && (
+                                                <span className="text-[10px] font-black text-primary uppercase tracking-wider bg-primary/10 px-1.5 py-0.5 rounded w-fit">
+                                                    Hero Mode
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
-                                    <span className="text-sm font-semibold text-slate-400">{stat.label}</span>
+                                    <div className={`text-3xl font-bold mb-2 ${isAchiever ? 'text-primary' : 'text-secondary'}`}>{stat.value}</div>
+                                    {stat.dots && (
+                                        <div className="flex gap-1">
+                                            {[1, 2, 3, 4, 5, 6].map((i) => (
+                                                <div key={i} className={`h-2 w-2 rounded-full ${i <= (stat.activeDots || 0) ? 'bg-emerald-500' : 'bg-slate-200'}`} />
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
-                                <div className="text-3xl font-bold text-secondary mb-2">{stat.value}</div>
-                                {stat.dots && (
-                                    <div className="flex gap-1">
-                                        {[1, 2, 3, 4, 5, 6].map((i) => (
-                                            <div key={i} className={`h-2 w-2 rounded-full ${i <= (stat.activeDots || 0) ? 'bg-emerald-500' : 'bg-slate-200'}`} />
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        ))}
+                            );
+                        })}
                     </div>
 
                     {/* Learning Path Section */}
@@ -274,6 +312,7 @@ export default function DashboardPage() {
                             </div>
                         </div>
                     )}
+
 
                     {/* Continue Learning Grid */}
                     <div className="mb-8 flex items-center justify-between">

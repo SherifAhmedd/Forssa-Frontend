@@ -388,19 +388,21 @@ export default function LearningPage() {
 
         const internalUserId = userDataRecord?.id || user.id;
 
-        const { error } = await supabase
-            .from('lesson_progress')
-            .upsert({
-                user_id: internalUserId,
-                lesson_id: lessonId,
-                is_completed: true,
-                completed_at: new Date().toISOString()
-            }, { onConflict: 'user_id,lesson_id' });
+        try {
+            const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/UserProgress/complete-lesson/${lessonId}`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                }
+            });
 
-        if (!error) {
-            const newCompleted = new Set(completedLessons);
-            newCompleted.add(lessonId);
-            setCompletedLessons(newCompleted);
+            if (response.ok) {
+                const newCompleted = new Set(completedLessons);
+                newCompleted.add(lessonId);
+                setCompletedLessons(newCompleted);
+            }
+        } catch (error) {
+            console.error('Check backend lesson completion error:', error);
         }
     };
 
