@@ -1,13 +1,20 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { notFound, useParams } from 'next/navigation';
 import { LuBookOpen, LuChevronLeft } from 'react-icons/lu';
 import { createClient } from '@/utils/supabase/client';
+import { FollowButton } from '@/components/follows/FollowButton';
+import { useFollowsData } from '../../../../hooks/useFollowsData';
+import { getUserConnections } from '@/lib/followsApi';
+import { FollowingList } from '@/components/follows/FollowingList';
+import { FollowersList } from '@/components/follows/FollowersList';
+import type { FollowUserItemDTO } from '../../../../types/follows';
 
 interface InstructorProfile {
     id: string;
+    supabaseId: string;
     fullName: string;
     instructorPosition: string;
     bio: string;
@@ -30,6 +37,71 @@ export default function InstructorProfilePage() {
     const [notFoundState, setNotFoundState] = useState(false);
     const [instructor, setInstructor] = useState<InstructorProfile | null>(null);
     const [courses, setCourses] = useState<InstructorCourse[]>([]);
+    const [followError, setFollowError] = useState('');
+    const { following, refreshAll } = useFollowsData();
+    const [connectionsView, setConnectionsView] = useState<'followers' | 'following' | null>(null);
+    const [profileFollowers, setProfileFollowers] = useState<FollowUserItemDTO[]>([]);
+    const [profileFollowing, setProfileFollowing] = useState<FollowUserItemDTO[]>([]);
+    const [isConnectionsLoading, setIsConnectionsLoading] = useState(true);
+    const [connectionsError, setConnectionsError] = useState('');
+    const [fallbackFollowerDelta, setFallbackFollowerDelta] = useState(0);
+
+    const loadConnections = useCallback(async (targetInternalId: string, targetSupabaseId: string): Promise<number | null> => {
+        try {
+            setIsConnectionsLoading(true);
+            setConnectionsError('');
+            const candidateIds = Array.from(new Set([
+                String(targetInternalId || '').trim(),
+                String(targetSupabaseId || '').trim(),
+            ].filter(Boolean)));
+
+            if (candidateIds.length === 0) {
+                setProfileFollowers([]);
+                setProfileFollowing([]);
+                return 0;
+            }
+
+            let resolved: any = null;
+            let lastError: unknown = null;
+
+            for (const candidateId of candidateIds) {
+                try {
+                    const result = await getUserConnections(candidateId);
+                    resolved = result.data;
+                    break;
+                } catch (error) {
+                    lastError = error;
+                }
+            }
+
+            if (!resolved) {
+                throw lastError || new Error('Failed to load followers/following.');
+            }
+
+            setProfileFollowers(resolved.followers || []);
+            setProfileFollowing(resolved.following || []);
+            return Number.isFinite(resolved.followersCount) ? resolved.followersCount : (resolved.followers || []).length;
+        } catch (error) {
+            const message = error instanceof Error ? error.message : 'Failed to load followers/following.';
+            setConnectionsError(message);
+            setProfileFollowers([]);
+            setProfileFollowing([]);
+            return null;
+        } finally {
+            setIsConnectionsLoading(false);
+        }
+    }, []);
+
+    const handleFollowMutationSuccess = useCallback(async (isNowFollowing: boolean) => {
+        setFallbackFollowerDelta((previous) => previous + (isNowFollowing ? 1 : -1));
+        await refreshAll();
+        if (instructor) {
+            const refreshedFollowersCount = await loadConnections(instructor.id, instructor.supabaseId);
+            if (typeof refreshedFollowersCount === 'number' && refreshedFollowersCount > 0) {
+                setFallbackFollowerDelta(0);
+            }
+        }
+    }, [instructor, loadConnections, refreshAll]);
 
     useEffect(() => {
         const loadProfile = async () => {
@@ -42,14 +114,14 @@ export default function InstructorProfilePage() {
 
             let { data: userData, error: userError } = await supabase
                 .from('Users')
-                .select('SupabaseId, FullName, InstructorPosition, Bio, AvatarUrl, Email')
+                .select('id, SupabaseId, FullName, InstructorPosition, Bio, AvatarUrl, Email')
                 .eq('SupabaseId', instructorId)
                 .single();
 
             if (userError || !userData) {
                 const byInternal = await supabase
                     .from('Users')
-                    .select('SupabaseId, FullName, InstructorPosition, Bio, AvatarUrl, Email')
+                    .select('id, SupabaseId, FullName, InstructorPosition, Bio, AvatarUrl, Email')
                     .eq('id', instructorId)
                     .single();
                 userData = byInternal.data;
@@ -67,13 +139,20 @@ export default function InstructorProfilePage() {
                 || 'Instructor';
 
             setInstructor({
-                id: String(userData.SupabaseId),
+                id: String(userData.id),
+                supabaseId: String(userData.SupabaseId),
                 fullName: String(displayName),
                 instructorPosition: String(userData.InstructorPosition || '').trim(),
                 bio: String(userData.Bio || ''),
                 avatarUrl: String(userData.AvatarUrl || ''),
                 email: String(userData.Email || ''),
             });
+            setFallbackFollowerDelta(0);
+
+            const targetInternalId = String(userData.id || '').trim();
+            const targetSupabaseId = String(userData.SupabaseId || '').trim();
+
+            await loadConnections(targetInternalId, targetSupabaseId);
 
             const { data: coursesData } = await supabase
                 .from('courses')
@@ -93,7 +172,7 @@ export default function InstructorProfilePage() {
         };
 
         loadProfile();
-    }, [params.id, supabase]);
+    }, [loadConnections, params.id, supabase]);
 
     if (notFoundState) {
         return notFound();
@@ -104,6 +183,8 @@ export default function InstructorProfilePage() {
     }
 
     const avatar = instructor.avatarUrl || DEFAULT_AVATAR;
+    const isFollowing = following.some((item) => item.userId === instructor.id || item.supabaseId === instructor.supabaseId);
+    const displayedFollowersCount = Math.max(0, profileFollowers.length + fallbackFollowerDelta);
 
     return (
         <div className="min-h-screen bg-slate-50 py-10">
@@ -124,11 +205,60 @@ export default function InstructorProfilePage() {
                             className="h-20 w-20 rounded-full object-cover border border-slate-200"
                         />
                         <div className="flex-1">
-                            <h1 className="text-2xl font-bold text-secondary">{instructor.fullName}</h1>
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <h1 className="text-2xl font-bold text-secondary">{instructor.fullName}</h1>
+                                <FollowButton
+                                    targetUserId={instructor.id}
+                                    isFollowing={isFollowing}
+                                    onMutationSuccess={handleFollowMutationSuccess}
+                                    onError={setFollowError}
+                                />
+                            </div>
                             <p className="text-sm font-medium text-primary">{instructor.instructorPosition || 'Instructor'}</p>
                             <p className="mt-3 text-slate-600 leading-relaxed">
                                 {instructor.bio || 'No instructor bio available yet.'}
                             </p>
+                            <div className="mt-4 grid grid-cols-2 gap-3">
+                                <button
+                                    type="button"
+                                    onClick={() => setConnectionsView((prev) => prev === 'followers' ? null : 'followers')}
+                                    className={`rounded-xl py-2 text-center transition-colors ${connectionsView === 'followers' ? 'bg-primary/10' : 'bg-slate-50 hover:bg-slate-100'}`}
+                                >
+                                    <span className="block text-lg font-bold text-slate-900">{isConnectionsLoading ? '...' : displayedFollowersCount}</span>
+                                    <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">Followers</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setConnectionsView((prev) => prev === 'following' ? null : 'following')}
+                                    className={`rounded-xl py-2 text-center transition-colors ${connectionsView === 'following' ? 'bg-primary/10' : 'bg-slate-50 hover:bg-slate-100'}`}
+                                >
+                                    <span className="block text-lg font-bold text-slate-900">{isConnectionsLoading ? '...' : profileFollowing.length}</span>
+                                    <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">Following</span>
+                                </button>
+                            </div>
+
+                            {connectionsView && (
+                                <div className="mt-4">
+                                    {connectionsView === 'following' ? (
+                                        <FollowingList
+                                            items={profileFollowing}
+                                            isLoading={isConnectionsLoading}
+                                            errorMessage={connectionsError}
+                                            emptyMessage="No following yet."
+                                        />
+                                    ) : (
+                                        <FollowersList
+                                            items={profileFollowers}
+                                            isLoading={isConnectionsLoading}
+                                            errorMessage={connectionsError}
+                                            emptyMessage="No followers yet."
+                                        />
+                                    )}
+                                </div>
+                            )}
+                            {followError && (
+                                <p className="mt-3 text-xs font-medium text-rose-600">{followError}</p>
+                            )}
                         </div>
                     </div>
                 </section>

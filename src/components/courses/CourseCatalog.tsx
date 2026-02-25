@@ -24,6 +24,7 @@ export function CourseCatalog() {
     const [courses, setCourses] = useState<CatalogCourse[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [accountName, setAccountName] = useState('Student');
 
     React.useEffect(() => {
         const savedRole = localStorage.getItem('userRole') as 'guest' | 'student';
@@ -33,6 +34,12 @@ export function CourseCatalog() {
             setIsLoading(true);
             setError(null);
             const supabase = createClient();
+
+            const { data: { user } } = await supabase.auth.getUser();
+            const resolvedName = user?.user_metadata?.full_name
+                || user?.email?.split('@')[0]
+                || 'Student';
+            setAccountName(String(resolvedName));
 
             const { data, error: fetchError } = await supabase
                 .from('courses')
@@ -126,7 +133,7 @@ export function CourseCatalog() {
                     </div>
                     <p className="mb-8 text-lg text-slate-400">
                         {isStudent
-                            ? 'Welcome back, Student! Continue where you left off or explore new courses.'
+                            ? `Welcome back, ${accountName}! Continue where you left off or explore new courses.`
                             : 'All courses are 100% free. Browse and start learning today.'}
                     </p>
 
