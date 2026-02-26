@@ -1,21 +1,92 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
+import { loadStripe } from '@stripe/stripe-js';
 import {
-    LuStar, LuUsers, LuClock, LuCirclePlay,
+    LuStar, LuUsers, LuClock,
     LuCircleCheck, LuChevronDown, LuChevronUp,
-    LuLayoutGrid, LuGraduationCap, LuFileText, LuLock, LuPlay, LuExternalLink
+    LuLayoutGrid, LuGraduationCap, LuFileText, LuLock, LuPlay
 } from 'react-icons/lu';
 import { Course } from '@/data/courses';
 import { createClient } from '@/utils/supabase/client';
 import { formatCourseDuration, getLessonDurationSeconds } from '@/utils/courseDuration';
 import { FollowButton } from '@/components/follows/FollowButton';
 import { useFollowsData } from '../../hooks/useFollowsData';
+import { confirmEnrollment, createPaymentIntent } from '@/lib/enrollmentsApi';
 
 interface CourseDetailsProps {
     course: Course;
+}
+
+interface CheckoutFormProps {
+    onPaymentConfirmed: (paymentIntentId: string) => Promise<void>;
+    isDisabled: boolean;
+}
+
+function CheckoutForm({ onPaymentConfirmed, isDisabled }: CheckoutFormProps) {
+    const stripe = useStripe();
+    const elements = useElements();
+    const [formError, setFormError] = useState('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+
+        if (!stripe || !elements || isDisabled || isSubmitting) {
+            return;
+        }
+
+        setFormError('');
+        setIsSubmitting(true);
+
+        try {
+            const result = await stripe.confirmPayment({
+                elements,
+                confirmParams: {
+                    return_url: window.location.href,
+                },
+                redirect: 'if_required',
+            });
+
+            if (result.error) {
+                setFormError(result.error.message || 'Payment failed. Please try again.');
+                return;
+            }
+
+            const paymentIntentId = result.paymentIntent?.id;
+            const paymentStatus = (result.paymentIntent?.status || '').toLowerCase();
+
+            if (!paymentIntentId || (paymentStatus !== 'succeeded' && paymentStatus !== 'processing')) {
+                setFormError('Payment is not completed yet. Please try again.');
+                return;
+            }
+
+            await onPaymentConfirmed(paymentIntentId);
+        } catch (error) {
+            setFormError(error instanceof Error ? error.message : 'Unable to process payment.');
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    return (
+        <form onSubmit={handleSubmit} className="space-y-3 rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+            <PaymentElement />
+            <button
+                type="submit"
+                disabled={!stripe || !elements || isDisabled || isSubmitting}
+                className="w-full bg-secondary text-white font-semibold py-3 rounded-xl hover:opacity-95 transition-opacity disabled:opacity-60"
+            >
+                {isSubmitting ? 'Processing payment...' : 'Pay & Enroll'}
+            </button>
+            {formError && (
+                <p className="text-xs text-rose-600">{formError}</p>
+            )}
+        </form>
+    );
 }
 
 export function CourseDetails({ course }: CourseDetailsProps) {
@@ -28,11 +99,27 @@ export function CourseDetails({ course }: CourseDetailsProps) {
     const [instructorFollowTargetId, setInstructorFollowTargetId] = useState('');
     const [instructorSupabaseId, setInstructorSupabaseId] = useState('');
     const [followError, setFollowError] = useState('');
+    const [enrollmentError, setEnrollmentError] = useState('');
+    const [paymentClientSecret, setPaymentClientSecret] = useState('');
+    const [paymentPublishableKey, setPaymentPublishableKey] = useState('');
+    const [isConfirmingPayment, setIsConfirmingPayment] = useState(false);
     const router = useRouter();
     const pathname = usePathname() || '';
     const isInstructorRoute = pathname.startsWith('/instructor');
-    const supabase = createClient();
+    const supabase = useMemo(() => createClient(), []);
     const { following, refreshAll: refreshFollows } = useFollowsData();
+    const stripePromise = useMemo(
+        () => (paymentPublishableKey ? loadStripe(paymentPublishableKey) : null),
+        [paymentPublishableKey],
+    );
+
+    const resetPaymentStep = () => {
+        setPaymentClientSecret('');
+        setPaymentPublishableKey('');
+    };
+
+    const courseWithLegacyInstructor = course as Course & { instructor_id?: string };
+    const legacyInstructorId = courseWithLegacyInstructor.instructor_id;
 
     useEffect(() => {
         let isMounted = true;
@@ -45,7 +132,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
         }
 
         const timeoutId = setTimeout(() => {
-            if (isMounted && isCheckingEnrollment) {
+            if (isMounted) {
                 console.warn('Enrollment check timed out.');
                 setIsCheckingEnrollment(false);
             }
@@ -76,7 +163,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                 const internalId = userData?.id?.toLowerCase().trim();
 
                 // Check every possible location for instructor ID
-                const rawInstructorId = course.instructorId || (course as any).instructor_id || '';
+                const rawInstructorId = course.instructorId || legacyInstructorId || '';
                 const creatorId = String(rawInstructorId).toLowerCase().trim();
 
                 const isOwner = creatorId !== '' && (creatorId === authId || (internalId && creatorId === internalId));
@@ -124,13 +211,13 @@ export function CourseDetails({ course }: CourseDetailsProps) {
 
         checkStatus();
         return () => { isMounted = false; clearTimeout(timeoutId); };
-    }, [course.id, course.instructorId, (course as any).instructor_id, isInstructorRoute]);
+    }, [course.id, course.instructorId, legacyInstructorId, isInstructorRoute, supabase]);
 
     useEffect(() => {
         let isMounted = true;
 
         const resolveInstructorFollowId = async () => {
-            const rawInstructorId = String(course.instructorId || (course as any).instructor_id || '').trim();
+            const rawInstructorId = String(course.instructorId || legacyInstructorId || '').trim();
             if (!rawInstructorId) {
                 if (isMounted) {
                     setInstructorFollowTargetId('');
@@ -163,11 +250,11 @@ export function CourseDetails({ course }: CourseDetailsProps) {
 
         resolveInstructorFollowId();
         return () => { isMounted = false; };
-    }, [course.instructorId, (course as any).instructor_id]);
+    }, [course.instructorId, legacyInstructorId, supabase]);
 
     const firstLessonVideoUrl = course.modules
         .flatMap((moduleItem) => moduleItem.lessons)
-        .map((lessonItem) => (lessonItem as any).videoUrl)
+        .map((lessonItem) => lessonItem.videoUrl)
         .find((videoUrl) => typeof videoUrl === 'string' && videoUrl.trim().length > 0);
 
     const handleEnroll = async () => {
@@ -188,41 +275,60 @@ export function CourseDetails({ course }: CourseDetailsProps) {
             return;
         }
 
+        setEnrollmentError('');
         setIsEnrolling(true);
-        const { data: { user } } = await supabase.auth.getUser();
 
-        if (!user) {
-            router.push('/login');
-            return;
-        }
+        try {
+            const { data: { user } } = await supabase.auth.getUser();
 
-        // Get internal user id
-        const { data: userData } = await supabase
-            .from('Users')
-            .select('id')
-            .eq('SupabaseId', user.id)
-            .single();
+            if (!user) {
+                router.push('/login');
+                return;
+            }
 
-        if (!userData || !userData.id || userData.id === "0") {
-            alert('User profile not found. Please try logging in again.');
+            const enrollmentPayload = await createPaymentIntent(String(course.id));
+            if (!enrollmentPayload) {
+                throw new Error('Unable to start enrollment.');
+            }
+
+            if (!enrollmentPayload.requiresPayment) {
+                setIsEnrolled(true);
+                resetPaymentStep();
+                router.push(`/student/courses/${course.id}/learn`);
+                return;
+            }
+
+            if (!enrollmentPayload.clientSecret || !enrollmentPayload.publishableKey) {
+                throw new Error('Payment setup is incomplete. Please try again.');
+            }
+
+            setPaymentClientSecret(enrollmentPayload.clientSecret);
+            setPaymentPublishableKey(enrollmentPayload.publishableKey);
+        } catch (error) {
+            setEnrollmentError(error instanceof Error ? error.message : 'Enrollment failed. Please try again.');
+        } finally {
             setIsEnrolling(false);
-            return;
         }
+    };
 
-        const { error } = await supabase
-            .from('enrollments')
-            .insert({
-                student_id: userData.id,
-                course_id: String(course.id)
-            });
+    const handlePaymentConfirmed = async (paymentIntentId: string) => {
+        setEnrollmentError('');
+        setIsConfirmingPayment(true);
 
-        if (error) {
-            alert(`Enrollment failed: ${error.message}`);
-        } else {
+        try {
+            const payload = await confirmEnrollment(String(course.id), paymentIntentId);
+            if (!payload?.enrolled) {
+                throw new Error('Enrollment confirmation failed.');
+            }
+
             setIsEnrolled(true);
+            resetPaymentStep();
             router.push(`/student/courses/${course.id}/learn`);
+        } catch (error) {
+            setEnrollmentError(error instanceof Error ? error.message : 'Enrollment confirmation failed.');
+        } finally {
+            setIsConfirmingPayment(false);
         }
-        setIsEnrolling(false);
     };
 
     const toggleSection = (idx: number) => {
@@ -236,7 +342,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
     const computedDurationFromLessons = formatCourseDuration(
         course.modules.reduce((courseAcc, moduleItem) => {
             return courseAcc + moduleItem.lessons.reduce((moduleAcc, lessonItem) => {
-                return moduleAcc + getLessonDurationSeconds(lessonItem as Record<string, any>);
+                return moduleAcc + getLessonDurationSeconds(lessonItem as unknown as Record<string, unknown>);
             }, 0);
         }, 0),
     );
@@ -252,7 +358,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
         if (module.duration) return module.duration;
 
         const moduleSeconds = module.lessons.reduce((moduleAcc, lessonItem) => {
-            return moduleAcc + getLessonDurationSeconds(lessonItem as Record<string, any>);
+            return moduleAcc + getLessonDurationSeconds(lessonItem as unknown as Record<string, unknown>);
         }, 0);
 
         return formatCourseDuration(moduleSeconds);
@@ -458,7 +564,7 @@ export function CourseDetails({ course }: CourseDetailsProps) {
 
                                 <button
                                     onClick={handleEnroll}
-                                    disabled={isCheckingEnrollment || isEnrolling}
+                                    disabled={isCheckingEnrollment || isEnrolling || isConfirmingPayment}
                                     className="w-full bg-emerald-500 text-white font-bold py-4 rounded-2xl shadow-lg shadow-emerald-500/20 hover:bg-emerald-600 transition-all active:scale-[0.98] disabled:opacity-70 flex items-center justify-center gap-2"
                                 >
                                     {isInstructorRoute ? (
@@ -467,6 +573,8 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                         "Checking..."
                                     ) : isEnrolling ? (
                                         "Enrolling..."
+                                    ) : isConfirmingPayment ? (
+                                        "Finalizing..."
                                     ) : isInstructor ? (
                                         "Check Course"
                                     ) : isEnrolled ? (
@@ -477,6 +585,24 @@ export function CourseDetails({ course }: CourseDetailsProps) {
                                         "Buy Now"
                                     )}
                                 </button>
+
+                                {!isInstructor && !isEnrolled && paymentClientSecret && stripePromise && (
+                                    <Elements
+                                        stripe={stripePromise}
+                                        options={{
+                                            clientSecret: paymentClientSecret,
+                                        }}
+                                    >
+                                        <CheckoutForm
+                                            onPaymentConfirmed={handlePaymentConfirmed}
+                                            isDisabled={isEnrolling || isConfirmingPayment}
+                                        />
+                                    </Elements>
+                                )}
+
+                                {enrollmentError && (
+                                    <p className="text-xs text-rose-600">{enrollmentError}</p>
+                                )}
 
                                 <div className="pt-6 space-y-4 border-t border-slate-50">
                                     <div className="flex items-center gap-3 text-slate-600">
