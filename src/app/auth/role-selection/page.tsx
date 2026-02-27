@@ -3,10 +3,11 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { FaUserTie } from 'react-icons/fa';
-import { LuUser, LuArrowRight, LuCheck, LuGraduationCap } from 'react-icons/lu';
+import { LuUser, LuCheck, LuGraduationCap } from 'react-icons/lu';
 import { createClient } from '@/utils/supabase/client';
 import FinancialAidSection from '@/components/signup/FinancialAidSection';
 import AuthInput from '@/components/auth/shared/AuthInput';
+import { uploadFinancialAidDocument } from '@/lib/financialAidApi';
 
 export default function RoleSelectionPage() {
     const router = useRouter();
@@ -22,7 +23,8 @@ export default function RoleSelectionPage() {
 
     // Financial Aid State
     const [requestsAid, setRequestsAid] = useState(false);
-    const [aidFile, setAidFile] = useState<File | null>(null);
+    const [aidDocumentUrl, setAidDocumentUrl] = useState('');
+    const [aidDescription, setAidDescription] = useState('');
 
     const supabase = createClient();
 
@@ -48,6 +50,11 @@ export default function RoleSelectionPage() {
                             setStep('financial-aid');
                         }
                     }
+                } else if (meta.is_pending_instructor) {
+                    setRole('instructor');
+                    if (step === 'role') {
+                        setStep('profile-setup');
+                    }
                 }
             }
         };
@@ -68,7 +75,12 @@ export default function RoleSelectionPage() {
         }
     };
 
-    const submitRole = async (selectedRole: 'student' | 'instructor', aidRequested = false) => {
+    const submitRole = async (
+        selectedRole: 'student' | 'instructor',
+        aidRequested = false,
+        documentUrl?: string,
+        description?: string,
+    ) => {
         setIsLoading(true);
         try {
             const { data: { user } } = await supabase.auth.getUser();
@@ -78,26 +90,24 @@ export default function RoleSelectionPage() {
                 return;
             }
 
-            const updates: {
-                role: string;
-                financial_aid_requested?: boolean;
-                full_name?: string;
-                bio?: string;
-                instructor_position?: string;
-            } = {
-                role: selectedRole,
+            const updates: any = {
                 full_name: fullName,
                 bio: bio
             };
 
             if (selectedRole === 'instructor') {
+                const currentRole = user?.user_metadata?.role?.toString().toLowerCase();
+                // Only set pending if they don't already have the role 'instructor'
+                if (currentRole !== 'instructor') {
+                    updates.is_pending_instructor = true;
+                }
                 updates.instructor_position = instructorPosition;
+            } else {
+                updates.role = 'student';
             }
 
             if (aidRequested) {
                 updates.financial_aid_requested = true;
-                // TODO: Implement actual file upload when storage is configured.
-                // For now, we simulate by metadata update.
             }
 
             const { error } = await supabase.auth.updateUser({
@@ -106,27 +116,55 @@ export default function RoleSelectionPage() {
 
             if (error) throw error;
 
+            if (selectedRole === 'student' && aidRequested) {
+                const normalizedUrl = String(documentUrl || '').trim();
+                if (!normalizedUrl) {
+                    throw new Error('Financial aid document URL is required.');
+                }
+
+                const { data: { session } } = await supabase.auth.getSession();
+                const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+                const aidRes = await fetch(`${apiUrl}/api/financial-aid/upload`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${session?.access_token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        documentUrl: normalizedUrl,
+                        description: String(description || '').trim() || undefined
+                    })
+                });
+
+                if (!aidRes.ok) {
+                    throw new Error('Failed to submit financial aid request.');
+                }
+            }
+
             // Force session refresh to update the JWT with new metadata
             await supabase.auth.refreshSession();
 
-            // Sync role with .NET Backend using dedicated endpoint
+            // Sync role and profile with .NET Backend
             try {
                 const { data: { session } } = await supabase.auth.getSession();
                 if (session?.access_token) {
-                    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+                    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
 
-                    // First sync the role (this also creates/syncs the basic user record)
-                    await fetch(`${apiUrl}/api/Users/me/role`, {
+                    // Sync the role and instructor position in one go
+                    const roleSyncPromise = fetch(`${apiUrl}/api/Users/me/role`, {
                         method: 'PUT',
                         headers: {
                             'Authorization': `Bearer ${session.access_token}`,
                             'Content-Type': 'application/json',
                         },
-                        body: JSON.stringify({ role: selectedRole }),
+                        body: JSON.stringify({
+                            role: selectedRole,
+                            instructorPosition: selectedRole === 'instructor' ? instructorPosition : null
+                        }),
                     });
 
-                    // Then sync the profile metadata
-                    await fetch(`${apiUrl}/api/Users/profile`, {
+                    // Also sync the full profile metadata
+                    const profileSyncPromise = fetch(`${apiUrl}/api/Users/profile`, {
                         method: 'PUT',
                         headers: {
                             'Authorization': `Bearer ${session.access_token}`,
@@ -138,6 +176,20 @@ export default function RoleSelectionPage() {
                             instructorPosition: selectedRole === 'instructor' ? instructorPosition : null
                         }),
                     });
+
+                    // Add a failsafe timeout to prevent hanging the UI indefinitely
+                    const timeoutPromise = new Promise((_, reject) =>
+                        setTimeout(() => reject(new Error('Sync timeout')), 8000)
+                    );
+
+                    // Fire and continue, or wait with timeout to prevent hanging the UI
+                    await Promise.race([
+                        Promise.all([
+                            roleSyncPromise.then(r => r.ok ? console.log('Role sync ok') : console.error('Role sync error status:', r.status)),
+                            profileSyncPromise.then(r => r.ok ? console.log('Profile sync ok') : console.error('Profile sync error status:', r.status))
+                        ]),
+                        timeoutPromise
+                    ]).catch(e => console.warn('Backend sync issue (continuing anyway):', e));
                 }
             } catch (e) {
                 console.error('Backend sync failed:', e);
@@ -145,7 +197,9 @@ export default function RoleSelectionPage() {
 
             // Redirect based on role
             if (selectedRole === 'instructor') {
-                router.push('/instructor/dashboard');
+                // Set cookie for middleware backup
+                document.cookie = "is_pending_instructor=true; path=/; max-age=86400; SameSite=Lax";
+                router.push('/instructor/pending');
             } else {
                 router.push('/student/dashboard'); // Student dashboard
             }
@@ -270,8 +324,10 @@ export default function RoleSelectionPage() {
                             <FinancialAidSection
                                 requestsAid={requestsAid}
                                 setRequestsAid={setRequestsAid}
-                                file={aidFile}
-                                setFile={setAidFile}
+                                documentUrl={aidDocumentUrl}
+                                setDocumentUrl={setAidDocumentUrl}
+                                description={aidDescription}
+                                setDescription={setAidDescription}
                             />
 
                             <div className="flex gap-3 pt-4">
@@ -284,7 +340,7 @@ export default function RoleSelectionPage() {
                                 </button>
                                 <button
                                     onClick={() => setStep('profile-setup')}
-                                    disabled={isLoading || (requestsAid && !aidFile)}
+                                    disabled={isLoading || (requestsAid && !aidDocumentUrl.trim())}
                                     className="flex-1 rounded-xl bg-slate-900 py-3 font-medium text-white shadow-lg shadow-slate-900/20 transition-all hover:bg-slate-800 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-70 disabled:cursor-not-allowed"
                                 >
                                     Continue
@@ -333,7 +389,7 @@ export default function RoleSelectionPage() {
                             </div>
 
                             <button
-                                onClick={() => submitRole(role!, requestsAid)}
+                                onClick={() => submitRole(role!, requestsAid, aidDocumentUrl, aidDescription)}
                                 disabled={isLoading || (role === 'student' && !fullName.trim()) || (role === 'instructor' && !instructorPosition.trim())}
                                 className="w-full rounded-xl bg-slate-900 py-3.5 text-base font-semibold text-white shadow-lg shadow-slate-900/20 transition-all hover:bg-slate-800 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
                             >

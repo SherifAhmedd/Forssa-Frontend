@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { LuCamera, LuSave, LuLinkedin, LuTwitter, LuFacebook, LuGlobe, LuLock, LuUser, LuMail, LuLink, LuBriefcase } from 'react-icons/lu';
@@ -8,7 +8,7 @@ import { createClient } from '@/utils/supabase/client';
 
 const DEFAULT_AVATAR = 'https://ui-avatars.com/api/?name=User&background=EEF2FF&color=312E81';
 
-export default function EditProfilePage() {
+function EditProfileForm() {
     const [isLoading, setIsLoading] = useState(false);
     const [isFetching, setIsFetching] = useState(true);
     const [originalEmail, setOriginalEmail] = useState('');
@@ -178,7 +178,7 @@ export default function EditProfilePage() {
 
         if (!error && session?.access_token) {
             try {
-                const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+                const apiUrl = process.env.NEXT_PUBLIC_API_URL;
                 await fetch(`${apiUrl}/api/Users/profile`, {
                     method: 'PUT',
                     headers: {
@@ -479,5 +479,13 @@ export default function EditProfilePage() {
                 </div>
             </div>
         </div>
+    );
+}
+
+export default function EditProfilePage() {
+    return (
+        <Suspense fallback={<div className="min-h-screen bg-slate-50 flex items-center justify-center font-medium text-slate-500">Loading profile editor...</div>}>
+            <EditProfileForm />
+        </Suspense>
     );
 }

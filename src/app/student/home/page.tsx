@@ -6,24 +6,84 @@ import { LuBookOpen, LuHouse, LuUser, LuUsers } from 'react-icons/lu';
 import { StudentHomeFeed } from '@/components/follows/StudentHomeFeed';
 import { useFollowsData } from '../../../hooks/useFollowsData';
 import { createClient } from '@/utils/supabase/client';
+import { FinancialAidBanner } from '@/components/student/FinancialAidBanner';
+import { SuccessStoryBanner } from '@/components/student/SuccessStoryBanner';
 
 export default function StudentHomePage() {
     const { following, followers, homeFeed, loading, errors } = useFollowsData();
     const newUpdatesCount = homeFeed?.newCourses?.length || 0;
     const [accountName, setAccountName] = useState('Student');
+    const [financialAidStatus, setFinancialAidStatus] = useState({ approved: false, pending: false });
+    const [canSubmitStory, setCanSubmitStory] = useState(false);
+    const [loadingBanners, setLoadingBanners] = useState(true);
     const supabase = createClient();
 
     useEffect(() => {
-        const loadAccountName = async () => {
+        const loadDashboardData = async () => {
+            setLoadingBanners(true);
             const { data: { user } } = await supabase.auth.getUser();
-            const name = user?.user_metadata?.full_name
-                || user?.email?.split('@')[0]
-                || 'Student';
-            setAccountName(String(name));
+            if (!user) {
+                setLoadingBanners(false);
+                return;
+            }
+
+            // 0. Fetch internal user record
+            const { data: userDataRecord } = await supabase
+                .from('Users')
+                .select('id, FullName, Email')
+                .eq('SupabaseId', user.id)
+                .maybeSingle();
+
+            if (!userDataRecord) {
+                setAccountName(user.user_metadata?.full_name || user.email?.split('@')[0] || 'Student');
+            } else {
+                setAccountName(userDataRecord.FullName || userDataRecord.Email?.split('@')[0] || 'Student');
+            }
+
+            // 1. Fetch Financial Aid Status
+            try {
+                const { data: { session } } = await supabase.auth.getSession();
+                if (session?.access_token) {
+                    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+                    const aidRes = await fetch(`${apiUrl}/api/financial-aid/status`, {
+                        headers: { 'Authorization': `Bearer ${session.access_token}` }
+                    });
+                    if (aidRes.ok) {
+                        const aidData = await aidRes.json();
+                        setFinancialAidStatus({
+                            approved: aidData.data?.isApproved || false,
+                            pending: aidData.data?.isPending || false
+                        });
+                    }
+                }
+            } catch (e) {
+                console.error('Financial Aid check error:', e);
+            }
+
+            // 2. Fetch Success Story Eligibility
+            const { data: { session } } = await supabase.auth.getSession();
+            if (session?.access_token) {
+                try {
+                    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+                    const res = await fetch(`${apiUrl}/api/SuccessStories/can-submit`, {
+                        headers: {
+                            'Authorization': `Bearer ${session.access_token}`
+                        }
+                    });
+                    if (res.ok) {
+                        const resData = await res.json();
+                        setCanSubmitStory(resData.data?.canSubmit || false);
+                    }
+                } catch (error) {
+                    console.error('Failed to check success story eligibility:', error);
+                }
+            }
+
+            setLoadingBanners(false);
         };
 
-        loadAccountName();
-    }, [supabase.auth]);
+        loadDashboardData();
+    }, [supabase]);
 
     return (
         <div className="min-h-screen bg-slate-50/60 py-8">
@@ -55,6 +115,10 @@ export default function StudentHomePage() {
                             followingCount={following.length}
                             isLoading={loading.homeFeed}
                             errorMessage={errors.homeFeed}
+                            financialAidStatus={financialAidStatus}
+                            loadingBanners={loadingBanners}
+                            canSubmitStory={canSubmitStory}
+                            accountName={accountName}
                         />
                     </main>
 

@@ -204,6 +204,27 @@ export default function CourseDetailedPage() {
                 instructorId: (courseData as any).instructor_id || (courseData as any).Instructor_id || undefined,
             };
 
+            // Check Financial Aid Status
+            // Check Financial Aid Status
+            const { data: { session } } = await supabase.auth.getSession();
+            if (session?.access_token) {
+                try {
+                    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+                    const aidRes = await fetch(`${apiUrl}/api/financial-aid/status`, {
+                        headers: { 'Authorization': `Bearer ${session.access_token}` },
+                    });
+                    if (aidRes.ok) {
+                        const aidData = await aidRes.json();
+                        if (aidData.data?.isApproved) {
+                            mappedCourse.price = 0;
+                            mappedCourse.tag = 'FREE';
+                        }
+                    }
+                } catch (e) {
+                    console.error('Financial Aid check error:', e);
+                }
+            }
+
             setCourse(mappedCourse);
             setLoading(false);
         };

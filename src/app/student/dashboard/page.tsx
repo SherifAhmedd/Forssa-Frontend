@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { LuFlame, LuBookOpen, LuMedal, LuClock, LuTarget, LuArrowRight } from 'react-icons/lu';
 import { CourseCard } from '@/components/courses/CourseCard';
 import { createClient } from '@/utils/supabase/client';
+import { FinancialAidBanner } from '@/components/student/FinancialAidBanner';
+import { SuccessStoryBanner } from '@/components/student/SuccessStoryBanner';
 
 interface DashboardCourse {
     id: string;
@@ -27,6 +29,8 @@ export default function DashboardPage() {
     ]);
     const [learningPath, setLearningPath] = useState<{ course: any, progress: number, completedCount: number, totalCount: number } | null>(null);
     const [continueCourses, setContinueCourses] = useState<DashboardCourse[]>([]);
+    const [financialAidStatus, setFinancialAidStatus] = useState({ approved: false, pending: false });
+    const [canSubmitStory, setCanSubmitStory] = useState(false);
     const [loading, setLoading] = useState(true);
     const supabase = createClient();
 
@@ -59,7 +63,45 @@ export default function DashboardPage() {
 
             const internalUserId = userDataRecord.id;
             console.log('Internal User ID:', internalUserId);
-            setStudentName(userDataRecord.FullName || user.user_metadata?.full_name || user.email?.split('@')[0] || 'Student');
+            const resolvedName = userDataRecord.FullName || user.user_metadata?.full_name || user.email?.split('@')[0] || 'Student';
+            setStudentName(resolvedName);
+
+            // 0.5 Fetch Financial Aid Status
+            try {
+                const { data: { session } } = await supabase.auth.getSession();
+                if (session?.access_token) {
+                    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+                    const aidRes = await fetch(`${apiUrl}/api/financial-aid/status`, {
+                        headers: { 'Authorization': `Bearer ${session.access_token}` }
+                    });
+                    if (aidRes.ok) {
+                        const aidData = await aidRes.json();
+                        setFinancialAidStatus({
+                            approved: aidData.data?.isApproved || false,
+                            pending: aidData.data?.isPending || false
+                        });
+                    }
+                }
+            } catch (e) {
+                console.error('Financial Aid check error:', e);
+            }
+
+            // 0.6 Fetch Success Story Eligibility
+            try {
+                const { data: { session } } = await supabase.auth.getSession();
+                if (session?.access_token) {
+                    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+                    const storyRes = await fetch(`${apiUrl}/api/SuccessStories/can-submit`, {
+                        headers: { 'Authorization': `Bearer ${session.access_token}` }
+                    });
+                    if (storyRes.ok) {
+                        const storyData = await storyRes.json();
+                        setCanSubmitStory(storyData.data?.canSubmit || false);
+                    }
+                }
+            } catch (e) {
+                console.error('Success story check error:', e);
+            }
 
             // 1. Fetch Enrollments
             const { data: enrollments, error: enrollError } = await supabase
@@ -184,12 +226,13 @@ export default function DashboardPage() {
                 try {
                     const { data: { session } } = await supabase.auth.getSession();
                     if (session?.access_token) {
-                        const pointsResponse = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/UserProgress/points`, {
+                        const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+                        const pointsResponse = await fetch(`${apiUrl}/api/UserProgress/points`, {
                             headers: { 'Authorization': `Bearer ${session.access_token}` }
                         });
                         if (pointsResponse.ok) {
                             const pointsData = await pointsResponse.json();
-                            userPoints = pointsData.data.points;
+                            userPoints = pointsData.data?.points || 0;
                         }
                     }
                 } catch (e) {
@@ -242,6 +285,7 @@ export default function DashboardPage() {
 
             <section className="py-8">
                 <div className="container mx-auto px-4 sm:px-6 lg:px-8">
+
                     {/* Stats Grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 mb-8">
                         {stats.map((stat: any, idx) => {

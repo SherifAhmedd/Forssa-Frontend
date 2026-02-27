@@ -42,19 +42,27 @@ export async function GET(request: Request) {
         const { data: { user } } = await supabase.auth.getUser()
 
         // Get role from metadata or from query params (passed from signup)
-        let role = user?.user_metadata?.role
-        const roleFromParam = searchParams.get('role') as 'student' | 'instructor' | null
+        let role = user?.user_metadata?.role?.toString().toLowerCase()
+        const roleFromParam = searchParams.get('role')?.toString().toLowerCase() as 'student' | 'instructor' | null
 
         if (!role && roleFromParam) {
-          console.log('Role found in query params but not in metadata, updating user:', roleFromParam)
-          // Update user metadata with the role from signup
-          await supabase.auth.updateUser({
-            data: { role: roleFromParam }
-          })
-          role = roleFromParam
+          console.log('Role found in query params but not in metadata, checking for pending instructor:', roleFromParam)
+          // For instructors, we set the pending flag instead of the role metadata
+          if (roleFromParam === 'instructor') {
+            await supabase.auth.updateUser({
+              data: { is_pending_instructor: true }
+            })
+            // We don't set 'role' variable here, it will be handled by isPending check below
+          } else {
+            await supabase.auth.updateUser({
+              data: { role: roleFromParam }
+            })
+            role = roleFromParam
+          }
         }
 
-        // --- NEW: Sync User with .NET Backend ---
+        // --- NEW: Enhanced Backend Sync and Redirection ---
+        let isPending = false;
         try {
           const apiUrl = process.env.NEXT_PUBLIC_API_URL;
           const accessToken = sessionData.session.access_token;
@@ -72,21 +80,36 @@ export async function GET(request: Request) {
               },
             });
 
-            if (!syncResponse.ok) {
-              const errorText = await syncResponse.text();
-              console.error('Backend sync failed:', syncResponse.status, errorText);
-            } else {
+            if (syncResponse.ok) {
               const syncedUser = await syncResponse.json();
               console.log('Backend sync successful:', syncedUser);
+
+              // If the backend has a role but metadata doesn't, use the backend role
+              // (This helps if Supabase metadata hasn't updated yet after approval)
+              if (syncedUser.role && !role) {
+                console.log('Using backend role as fallback:', syncedUser.role);
+                role = syncedUser.role.toLowerCase();
+              }
+
+              // If the backend says they are pending, we MUST redirect to pending
+              // Check case-insensitively
+              if (syncedUser.hasPendingInstructorRequest && role?.toLowerCase() !== 'instructor') {
+                isPending = true;
+              }
+            } else {
+              const errorText = await syncResponse.text();
+              console.error('Backend sync failed:', syncResponse.status, errorText);
             }
           }
         } catch (syncErr) {
           console.error('Error during backend synchronization:', syncErr);
         }
-        // ------------------------------------------
 
-        if (!role) {
+        // If no role and not a pending instructor, redirect to role selection
+        const isPendingMetadata = user?.user_metadata?.is_pending_instructor === true
+        if (!role && !isPendingMetadata && roleFromParam !== 'instructor' && !isPending) {
           // User has no role, redirect to role selection
+          console.log('No role found after sync, redirecting to role selection');
           return NextResponse.redirect(`${origin}/auth/role-selection`)
         }
 
@@ -94,17 +117,64 @@ export async function GET(request: Request) {
           return NextResponse.redirect(`${origin}/reset-password`)
         }
 
-        const forwardedHost = request.headers.get('x-forwarded-host') // original origin before load balancer
+        // --- APPROVED INSTRUCTOR DETECTED BY BACKEND ---
+        // If backend says the user is an approved instructor but Supabase metadata is stale
+        // (is_pending_instructor still true from before), set a bridge cookie to bypass
+        // the middleware's stale metadata check.
+        const isApprovedInstructor = role === 'instructor' && !isPending;
+        if (isApprovedInstructor) {
+          const dashboardUrl = new URL('/instructor/dashboard', origin);
+          const response = NextResponse.redirect(dashboardUrl);
+          // Bridge cookie: tells middleware "just approved, let through"
+          response.cookies.set('instructor_approved', 'true', {
+            path: '/',
+            maxAge: 300, // 5 minutes
+            sameSite: 'lax'
+          });
+          // Clear stale pending cookie
+          response.cookies.set('is_pending_instructor', '', {
+            path: '/',
+            maxAge: 0,
+            sameSite: 'lax'
+          });
+          return response;
+        }
+
+        // --- PENDING INSTRUCTOR ---
+        if (isPending) {
+          const pendingUrl = new URL('/instructor/pending', origin);
+          const response = NextResponse.redirect(pendingUrl);
+          response.cookies.set('is_pending_instructor', 'true', {
+            path: '/',
+            maxAge: 86400,
+            sameSite: 'lax'
+          });
+          return response;
+        }
+
+        // --- REGULAR USER (student or no recognized role) ---
+        const forwardedHost = request.headers.get('x-forwarded-host')
         const isLocalEnv = process.env.NODE_ENV === 'development'
 
+        let redirectUrl: URL;
         if (isLocalEnv) {
-          // we can be sure that there is no load balancer in between, so no need to watch for X-Forwarded-Host
-          return NextResponse.redirect(`${origin}${next}`)
+          redirectUrl = new URL(next, origin);
         } else if (forwardedHost) {
-          return NextResponse.redirect(`https://${forwardedHost}${next}`)
+          redirectUrl = new URL(next, `https://${forwardedHost}`);
         } else {
-          return NextResponse.redirect(`${origin}${next}`)
+          redirectUrl = new URL(next, origin);
         }
+
+        // Default to role-based dashboard if 'next' is just '/'
+        if (redirectUrl.pathname === '/') {
+          if (role === 'student') {
+            redirectUrl = new URL('/student/dashboard', origin);
+          } else if (!role && !isPendingMetadata) {
+            redirectUrl = new URL('/auth/role-selection', origin);
+          }
+        }
+
+        return NextResponse.redirect(redirectUrl);
       }
     } catch (err) {
       console.error('Unexpected error during code exchange:', err)

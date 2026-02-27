@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { LuCamera, LuSave, LuLock, LuUser, LuMail, LuLinkedin, LuTwitter, LuFacebook, LuGlobe, LuLink } from 'react-icons/lu';
 import { createClient } from '@/utils/supabase/client';
@@ -131,7 +132,7 @@ export default function StudentEditProfilePage() {
 
         if (!error && session?.access_token) {
             try {
-                const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+                const apiUrl = process.env.NEXT_PUBLIC_API_URL;
                 await fetch(`${apiUrl}/api/Users/profile`, {
                     method: 'PUT',
                     headers: {
@@ -386,6 +387,28 @@ export default function StudentEditProfilePage() {
                                         ))}
                                     </div>
                                 </div>
+                            </div>
+                        </div>
+
+                        {/* Financial Aid */}
+                        <div className="rounded-3xl bg-white p-8 shadow-sm border border-slate-100">
+                            <h2 className="mb-6 flex items-center gap-2 text-xl font-bold text-slate-900">
+                                <LuLink className="h-5 w-5 text-primary" />
+                                Financial Assistance
+                            </h2>
+                            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-2xl bg-slate-50 border border-slate-200 p-5">
+                                <div>
+                                    <h3 className="text-sm font-bold text-slate-800">Apply for Financial Aid</h3>
+                                    <p className="mt-1 text-sm text-slate-600">
+                                        Forssa believes education should be accessible to everyone. If you need assistance, submit an application.
+                                    </p>
+                                </div>
+                                <Link
+                                    href="/student/financial-aid"
+                                    className="shrink-0 rounded-xl bg-white border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                                >
+                                    Submit Request
+                                </Link>
                             </div>
                         </div>
 

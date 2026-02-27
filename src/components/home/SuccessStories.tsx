@@ -23,7 +23,8 @@ export function SuccessStories() {
     useEffect(() => {
         const fetchStories = async () => {
             try {
-                const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/SuccessStories`);
+                const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+                const response = await fetch(`${apiUrl}/api/SuccessStories`);
                 if (response.ok) {
                     const result = await response.json();
                     const mappedStories = (result.data || []).map((s: any, index: number) => ({

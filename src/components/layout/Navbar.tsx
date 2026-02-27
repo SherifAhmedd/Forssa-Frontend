@@ -7,13 +7,13 @@ import { LuGraduationCap, LuMenu, LuX, LuUser, LuSettings, LuLogOut } from 'reac
 import { createBrowserClient } from '@supabase/ssr';
 
 export function Navbar() {
-    const [userRole, setUserRole] = useState<'guest' | 'student'>('guest');
+    const [userRole, setUserRole] = useState<'guest' | 'student' | 'admin'>('guest');
     const [accountInfo, setAccountInfo] = useState({
         name: '',
         email: '',
         role: '',
     });
-    const [isMounted, setIsMounted] = useState(false);
+    const isMounted = true;
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [isProfileOpen, setIsProfileOpen] = useState(false);
     const [activeSection, setActiveSection] = useState('home');
@@ -35,14 +35,21 @@ export function Navbar() {
     };
 
     const isInstructorPage = pathname.startsWith('/instructor');
+    const isAdminPage = pathname.startsWith('/admin');
 
     // Load role from localStorage on mount and sync with URL
     useEffect(() => {
         const checkRole = async () => {
-            const savedRole = localStorage.getItem('userRole') as 'guest' | 'student';
+            const savedRole = localStorage.getItem('userRole') as 'guest' | 'student' | 'admin';
 
-            // Priority 1: URL path (if it has /student, force student role)
-            if (pathname.includes('/student')) {
+            // Priority 1: URL path
+            if (pathname.includes('/admin')) {
+                if (savedRole !== 'admin') {
+                    localStorage.setItem('userRole', 'admin');
+                }
+                setUserRole('admin');
+            }
+            else if (pathname.includes('/student')) {
                 if (savedRole !== 'student') {
                     localStorage.setItem('userRole', 'student');
                 }
@@ -65,7 +72,7 @@ export function Navbar() {
                 setAccountInfo({
                     name: user.user_metadata?.full_name || user.email?.split('@')[0] || '',
                     email: user.email || '',
-                    role: user.user_metadata?.role || '',
+                    role: isAdminPage ? 'admin' : (user.user_metadata?.role || ''),
                 });
             } else {
                 setAccountInfo({ name: '', email: '', role: '' });
@@ -73,7 +80,6 @@ export function Navbar() {
         };
 
         checkRole();
-        setIsMounted(true);
 
         const handleClickOutside = (event: MouseEvent) => {
             const target = event.target as HTMLElement;
@@ -92,7 +98,11 @@ export function Navbar() {
         };
     }, [pathname, isProfileOpen]);
 
-    const navLinks = isInstructorPage
+    const navLinks = isAdminPage
+        ? [
+            { id: 'moderation', href: '/admin/moderation', label: 'Moderation' },
+        ]
+        : isInstructorPage
         ? [
             { id: 'home', href: '/instructor/home', label: 'Home' },
             { id: 'dashboard', href: '/instructor/dashboard', label: 'Dashboard' },
@@ -112,7 +122,7 @@ export function Navbar() {
 
     // Setup Intersection Observer for scroll-based highlighting
     useEffect(() => {
-        if (pathname !== '/' || userRole === 'student' || isInstructorPage || !isMounted) {
+        if (pathname !== '/' || userRole === 'student' || userRole === 'admin' || isInstructorPage || isAdminPage || !isMounted) {
             return;
         }
 
@@ -137,16 +147,16 @@ export function Navbar() {
         return () => {
             sections.forEach((section) => observer.unobserve(section));
         };
-    }, [pathname, userRole, isMounted, isInstructorPage]);
+    }, [pathname, userRole, isMounted, isInstructorPage, isAdminPage]);
 
     const isActive = (id: string, href: string) => {
         if (href.startsWith('#')) {
-            if (pathname !== '/' || userRole === 'student' || isInstructorPage) return false;
+            if (pathname !== '/' || userRole === 'student' || userRole === 'admin' || isInstructorPage || isAdminPage) return false;
             return activeSection === id;
         }
 
         if (href === '/') {
-            if (pathname === '/' && userRole !== 'student' && !isInstructorPage) {
+            if (pathname === '/' && userRole !== 'student' && userRole !== 'admin' && !isInstructorPage && !isAdminPage) {
                 return activeSection === 'home';
             }
             return pathname === '/';
@@ -160,7 +170,7 @@ export function Navbar() {
             e.preventDefault();
             const sectionId = href.substring(1);
             if (pathname !== '/') {
-                window.location.href = `/${href}`;
+                router.push(`/${href}`);
                 return;
             }
             const element = document.getElementById(sectionId);
@@ -174,7 +184,7 @@ export function Navbar() {
     const renderAuthSection = () => {
         if (!isMounted) return null;
 
-        if (userRole === 'guest' && !isInstructorPage) {
+        if (userRole === 'guest' && !isInstructorPage && !isAdminPage) {
             return (
                 <div className="flex items-center space-x-4">
                     <Link href="/login" className="text-base font-medium text-gray-700 hover:text-gray-900">
@@ -190,14 +200,18 @@ export function Navbar() {
             );
         }
 
-        const userName = accountInfo.name || (isInstructorPage ? 'Instructor' : 'Student');
+        const userName = accountInfo.name || (isAdminPage ? 'Admin' : (isInstructorPage ? 'Instructor' : 'Student'));
         const userEmail = accountInfo.email;
         const avatarLetter = userName.charAt(0).toUpperCase();
         const roleLabel = accountInfo.role
             ? `${accountInfo.role.charAt(0).toUpperCase()}${accountInfo.role.slice(1)}`
-            : (isInstructorPage ? 'Instructor' : 'Student');
+            : (isAdminPage ? 'Admin' : (isInstructorPage ? 'Instructor' : 'Student'));
 
-        const profileLinks = isInstructorPage
+        const profileLinks = isAdminPage
+            ? [
+                { label: 'Edit Profile', href: '/admin/profile/edit', icon: LuUser },
+            ]
+            : isInstructorPage
             ? [
                 { label: 'Profile', href: '/instructor/profile', icon: LuUser },
                 { label: 'Edit Profile', href: '/instructor/profile/edit', icon: LuSettings },
@@ -334,7 +348,7 @@ export function Navbar() {
                     </div>
                     <div className="border-t border-gray-200 pb-3 pt-4">
                         <div className="space-y-1 px-2">
-                            {isMounted && userRole === 'guest' && !isInstructorPage ? (
+                            {isMounted && userRole === 'guest' && !isInstructorPage && !isAdminPage ? (
                                 <>
                                     <Link
                                         href="/login"
@@ -352,10 +366,21 @@ export function Navbar() {
                             ) : isMounted && (
                                 <>
                                     <div className="px-3 py-2 text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                                        {isInstructorPage ? 'Instructor' : 'Student'} Account
+                                        {isAdminPage ? 'Admin' : (isInstructorPage ? 'Instructor' : 'Student')} Account
                                     </div>
                                     {/* For instructor and student: Profile + Edit Profile */}
-                                    {isInstructorPage ? (
+                                    {isAdminPage ? (
+                                        <Link
+                                            href="/admin/profile/edit"
+                                            onClick={() => setIsMenuOpen(false)}
+                                            className="block rounded-md px-3 py-2 text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900"
+                                        >
+                                            <div className="flex items-center gap-2">
+                                                <LuUser className="h-5 w-5" />
+                                                Edit Profile
+                                            </div>
+                                        </Link>
+                                    ) : isInstructorPage ? (
                                         <>
                                             <Link
                                                 href="/instructor/profile"
