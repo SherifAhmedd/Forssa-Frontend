@@ -17,6 +17,7 @@ export function LayoutWrapper({ children }: LayoutWrapperProps) {
         pathname === '/auth/role-selection' ||
         pathname === '/forgot-password' ||
         pathname === '/reset-password' ||
+        pathname === '/instructor/pending' ||
         pathname?.endsWith('/learn')
     ) {
         return null;

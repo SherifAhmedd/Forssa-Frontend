@@ -50,6 +50,11 @@ export default function RoleSelectionPage() {
                             setStep('financial-aid');
                         }
                     }
+                } else if (meta.is_pending_instructor) {
+                    setRole('instructor');
+                    if (step === 'role') {
+                        setStep('profile-setup');
+                    }
                 }
             }
         };
@@ -85,20 +90,20 @@ export default function RoleSelectionPage() {
                 return;
             }
 
-            const updates: {
-                role: string;
-                financial_aid_requested?: boolean;
-                full_name?: string;
-                bio?: string;
-                instructor_position?: string;
-            } = {
-                role: selectedRole,
+            const updates: any = {
                 full_name: fullName,
                 bio: bio
             };
 
             if (selectedRole === 'instructor') {
+                const currentRole = user?.user_metadata?.role?.toString().toLowerCase();
+                // Only set pending if they don't already have the role 'instructor'
+                if (currentRole !== 'instructor') {
+                    updates.is_pending_instructor = true;
+                }
                 updates.instructor_position = instructorPosition;
+            } else {
+                updates.role = 'student';
             }
 
             if (aidRequested) {
@@ -117,33 +122,49 @@ export default function RoleSelectionPage() {
                     throw new Error('Financial aid document URL is required.');
                 }
 
-                await uploadFinancialAidDocument({
-                    documentUrl: normalizedUrl,
-                    description: String(description || '').trim() || undefined,
+                const { data: { session } } = await supabase.auth.getSession();
+                const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+                const aidRes = await fetch(`${apiUrl}/api/financial-aid/upload`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${session?.access_token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        documentUrl: normalizedUrl,
+                        description: String(description || '').trim() || undefined
+                    })
                 });
+
+                if (!aidRes.ok) {
+                    throw new Error('Failed to submit financial aid request.');
+                }
             }
 
             // Force session refresh to update the JWT with new metadata
             await supabase.auth.refreshSession();
 
-            // Sync role with .NET Backend using dedicated endpoint
+            // Sync role and profile with .NET Backend
             try {
                 const { data: { session } } = await supabase.auth.getSession();
                 if (session?.access_token) {
-                    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
+                    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
 
-                    // First sync the role (this also creates/syncs the basic user record)
-                    await fetch(`${apiUrl}/api/Users/me/role`, {
+                    // Sync the role and instructor position in one go
+                    const roleSyncPromise = fetch(`${apiUrl}/api/Users/me/role`, {
                         method: 'PUT',
                         headers: {
                             'Authorization': `Bearer ${session.access_token}`,
                             'Content-Type': 'application/json',
                         },
-                        body: JSON.stringify({ role: selectedRole }),
+                        body: JSON.stringify({
+                            role: selectedRole,
+                            instructorPosition: selectedRole === 'instructor' ? instructorPosition : null
+                        }),
                     });
 
-                    // Then sync the profile metadata
-                    await fetch(`${apiUrl}/api/Users/profile`, {
+                    // Also sync the full profile metadata
+                    const profileSyncPromise = fetch(`${apiUrl}/api/Users/profile`, {
                         method: 'PUT',
                         headers: {
                             'Authorization': `Bearer ${session.access_token}`,
@@ -155,6 +176,20 @@ export default function RoleSelectionPage() {
                             instructorPosition: selectedRole === 'instructor' ? instructorPosition : null
                         }),
                     });
+
+                    // Add a failsafe timeout to prevent hanging the UI indefinitely
+                    const timeoutPromise = new Promise((_, reject) =>
+                        setTimeout(() => reject(new Error('Sync timeout')), 8000)
+                    );
+
+                    // Fire and continue, or wait with timeout to prevent hanging the UI
+                    await Promise.race([
+                        Promise.all([
+                            roleSyncPromise.then(r => r.ok ? console.log('Role sync ok') : console.error('Role sync error status:', r.status)),
+                            profileSyncPromise.then(r => r.ok ? console.log('Profile sync ok') : console.error('Profile sync error status:', r.status))
+                        ]),
+                        timeoutPromise
+                    ]).catch(e => console.warn('Backend sync issue (continuing anyway):', e));
                 }
             } catch (e) {
                 console.error('Backend sync failed:', e);
@@ -162,7 +197,9 @@ export default function RoleSelectionPage() {
 
             // Redirect based on role
             if (selectedRole === 'instructor') {
-                router.push('/instructor/dashboard');
+                // Set cookie for middleware backup
+                document.cookie = "is_pending_instructor=true; path=/; max-age=86400; SameSite=Lax";
+                router.push('/instructor/pending');
             } else {
                 router.push('/student/dashboard'); // Student dashboard
             }

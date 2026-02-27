@@ -2,7 +2,7 @@
 // Use environment variable for API base URL, fallback to localhost for development
 // Note: NEXT_PUBLIC_* variables are replaced at build time by Next.js
 export const API_BASE_URL =
-    process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+    process.env.NEXT_PUBLIC_API_URL || "";
 
 export const CERTIFICATE_ENDPOINT_PATTERNS = {
     view: [

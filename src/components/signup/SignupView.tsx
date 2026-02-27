@@ -15,7 +15,8 @@ export default function SignupView() {
     const router = useRouter();
     const [role, setRole] = useState<'student' | 'instructor'>('student');
     const [requestsAid, setRequestsAid] = useState(false);
-    const [file, setFile] = useState<File | null>(null);
+    const [documentUrl, setDocumentUrl] = useState('');
+    const [description, setDescription] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [isSuccess, setIsSuccess] = useState(false);
@@ -36,29 +37,32 @@ export default function SignupView() {
         const fullName = formData.get('fullname') as string;
         const instructorPosition = role === 'instructor' ? formData.get('instructor_position') as string : undefined;
 
-        const { data, error } = await supabase.auth.signUp({
+        const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
             email,
             password,
             options: {
                 data: {
                     full_name: fullName,
-                    role: role,
+                    // If instructor, we don't set 'role' yet to prevent middleware bypass.
+                    // We set a pending flag that the middleware will catch.
+                    role: role === 'instructor' ? undefined : role,
+                    is_pending_instructor: role === 'instructor' ? true : undefined,
                     ...(instructorPosition && { instructor_position: instructorPosition })
                 },
                 emailRedirectTo: `${window.location.origin}/auth/callback`,
             },
         });
 
-        if (error) {
-            setError(error.message);
+        if (signUpError) {
+            setError(signUpError.message);
             setIsLoading(false);
             return;
         }
 
         // If 'Confirm email' is DISABLED in Supabase dashboard, we get a session immediately
-        if (data.session) {
+        if (signUpData.session) {
             try {
-                const accessToken = data.session.access_token;
+                const accessToken = signUpData.session.access_token;
                 const apiUrl = process.env.NEXT_PUBLIC_API_URL;
                 const syncUrl = `${apiUrl}/api/Users/me?role=${encodeURIComponent(role)}`;
                 console.log('Synchronizing new user with backend:', { email, role, syncUrl });
@@ -74,12 +78,38 @@ export default function SignupView() {
                     console.error('Auto-sync API failed:', syncResponse.status, errorText);
                 } else {
                     console.log('Auto-sync API successful');
+
+                    // NEW: Upload financial aid document if requested (only for students)
+                    if (role === 'student' && requestsAid && documentUrl) {
+                        try {
+                            const aidResponse = await fetch(`${apiUrl}/api/financial-aid/upload`, {
+                                method: 'POST',
+                                headers: {
+                                    'Authorization': `Bearer ${accessToken}`,
+                                    'Content-Type': 'application/json'
+                                },
+                                body: JSON.stringify({
+                                    documentUrl,
+                                    description: description || undefined
+                                })
+                            });
+                            if (aidResponse.ok) {
+                                console.log('Financial aid document uploaded successfully');
+                            } else {
+                                console.error('Financial aid upload failed:', aidResponse.status);
+                            }
+                        } catch (aidErr) {
+                            console.error('Error uploading financial aid document:', aidErr);
+                        }
+                    }
                 }
 
                 // Redirect immediately regardless of API sync success 
                 // (Trigger usually handles it anyway)
                 if (role === 'instructor') {
-                    router.push('/instructor/dashboard');
+                    // Set cookie for middleware
+                    document.cookie = "is_pending_instructor=true; path=/; max-age=86400; SameSite=Lax";
+                    router.push('/instructor/pending');
                 } else {
                     router.push('/student/dashboard');
                 }
@@ -206,8 +236,10 @@ export default function SignupView() {
                             <FinancialAidSection
                                 requestsAid={requestsAid}
                                 setRequestsAid={setRequestsAid}
-                                file={file}
-                                setFile={setFile}
+                                documentUrl={documentUrl}
+                                setDocumentUrl={setDocumentUrl}
+                                description={description}
+                                setDescription={setDescription}
                             />
                         )}
 

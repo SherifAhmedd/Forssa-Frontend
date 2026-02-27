@@ -47,16 +47,28 @@ export default function LoginView() {
             const configuredAdminEmail = String(process.env.NEXT_PUBLIC_ADMIN_EMAIL || '').trim().toLowerCase();
             const signedInEmail = String(data.user.email || '').trim().toLowerCase();
 
+
+            // Redirect admin first, then fallback to role-based routes
+            if (configuredAdminEmail && signedInEmail === configuredAdminEmail) {
+                router.push('/admin/moderation');
+                return;
+            }
+
+            // Force session refresh to ensure we have the latest Supabase metadata
+            // This is critical if the admin has approved them and their metadata changed
+            await supabase.auth.refreshSession();
+
             // Sync with backend immediately after login to ensure user is in SQL DB
             try {
-                const accessToken = data.session?.access_token;
+                // Use the refreshed session for the backend call
+                const { data: { session: refreshedSession } } = await supabase.auth.getSession();
+                const accessToken = refreshedSession?.access_token;
                 if (accessToken) {
                     const apiUrl = process.env.NEXT_PUBLIC_API_URL;
-                    const syncUrl = role
-                        ? `${apiUrl}/api/Users/me?role=${encodeURIComponent(role)}`
-                        : `${apiUrl}/api/Users/me`;
+                    // Do NOT pass role here - just get current state from backend
+                    const syncUrl = `${apiUrl}/api/Users/me`;
 
-                    console.log('Syncing user on login:', { role, syncUrl });
+                    console.log('Syncing user on login...');
                     const syncResponse = await fetch(syncUrl, {
                         method: 'GET',
                         headers: {
@@ -64,28 +76,54 @@ export default function LoginView() {
                         },
                     });
 
-                    if (!syncResponse.ok) {
-                        const errorText = await syncResponse.text();
-                        console.error('Login sync API failed:', syncResponse.status, errorText);
-                    } else {
-                        console.log('Login sync API successful');
+                    if (syncResponse.ok) {
+                        const userData = await syncResponse.json();
+                        console.log('Login sync successful:', userData);
+
+                        const isApprovedInstructor = userData.role?.toLowerCase() === 'instructor' && !userData.hasPendingInstructorRequest;
+                        const isPending = userData.hasPendingInstructorRequest;
+
+                        if (isApprovedInstructor) {
+                            // ✅ APPROVED: 
+                            // Set a bridge cookie telling middleware "this user was just approved"
+                            // This bypasses the race condition where Supabase SSR cookies are stale
+                            document.cookie = "instructor_approved=true; path=/; max-age=300; SameSite=Lax";
+                            // Also clear the stale pending cookie
+                            document.cookie = "is_pending_instructor=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+                            // Update Supabase metadata in background (for future sessions)
+                            supabase.auth.updateUser({
+                                data: { role: 'instructor', is_pending_instructor: null }
+                            }).catch(e => console.warn('updateUser warning:', e));
+                            // Hard redirect lets middleware re-evaluate with new cookies
+                            window.location.href = '/instructor/dashboard';
+                            return;
+                        }
+
+                        if (isPending) {
+                            document.cookie = "is_pending_instructor=true; path=/; max-age=86400; SameSite=Lax";
+                            router.push('/instructor/pending');
+                            return;
+                        }
+
+                        // Student or other role
+                        const normalizedRole = userData.role?.toLowerCase();
+                        if (normalizedRole === 'student') {
+                            router.push('/student/dashboard');
+                        } else {
+                            router.push('/auth/role-selection');
+                        }
+                        return;
                     }
                 }
-
             } catch (syncErr) {
                 console.error('Initial sync failed:', syncErr);
             }
 
-            // Redirect admin first, then fallback to role-based routes
-            if (configuredAdminEmail && signedInEmail === configuredAdminEmail) {
-                router.push('/admin/moderation');
-            } else if (role === 'instructor') {
-                router.push('/instructor/dashboard');
-            } else if (role === 'student') {
-                router.push('/student/dashboard');
-            } else {
-                router.push('/auth/role-selection');
-            }
+            // --- REDACTED FALLBACK ---
+            // If sync fails, we DO NOT redirect to dashboards anymore 
+            // as it allows bypassing the instructor approval check.
+            // We stay on login or redirect to a safe location.
+            router.push('/auth/role-selection');
         }
 
         setIsLoading(false);

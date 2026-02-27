@@ -14,6 +14,7 @@ interface CatalogCourse {
     category: string;
     level: string;
     image: string;
+    price?: number;
 }
 
 export function CourseCatalog() {
@@ -36,10 +37,34 @@ export function CourseCatalog() {
             const supabase = createClient();
 
             const { data: { user } } = await supabase.auth.getUser();
-            const resolvedName = user?.user_metadata?.full_name
-                || user?.email?.split('@')[0]
-                || 'Student';
-            setAccountName(String(resolvedName));
+            let isFinancialAidApproved = false;
+
+            if (user) {
+                const resolvedName = user.user_metadata?.full_name
+                    || user.email?.split('@')[0]
+                    || 'Student';
+                setAccountName(String(resolvedName));
+
+                const { data: userDataRecord } = await supabase
+                    .from('Users')
+                    .select('id')
+                    .eq('SupabaseId', user.id)
+                    .maybeSingle();
+
+                if (userDataRecord) {
+                    const { data: financialAidData } = await supabase
+                        .from('FinancialAidDocuments')
+                        .select('Status')
+                        .eq('UserId', userDataRecord.id)
+                        .order('CreatedAt', { ascending: false })
+                        .limit(1)
+                        .maybeSingle();
+
+                    if (financialAidData?.Status === 'Approved') {
+                        isFinancialAidApproved = true;
+                    }
+                }
+            }
 
             const { data, error: fetchError } = await supabase
                 .from('courses')
@@ -94,7 +119,7 @@ export function CourseCatalog() {
                     description: String(course.description || ''),
                     category: String(course.category || 'General'),
                     level: String(course.level || 'All Levels'),
-                    price: Number(course.price ?? 0),
+                    price: isFinancialAidApproved ? 0 : Number(course.price ?? 0),
                     image: 'bg-gradient-to-br from-secondary to-sky',
                 })),
             );
@@ -227,7 +252,7 @@ export function CourseCatalog() {
                                     author={course.author}
                                     category={course.category}
                                     level={course.level}
-                                    tag={(course as any).price === 0 ? 'FREE' : 'PAID'}
+                                    tag={course.price === 0 ? 'FREE' : 'PAID'}
                                     image={course.image}
                                 />
                             ))}
