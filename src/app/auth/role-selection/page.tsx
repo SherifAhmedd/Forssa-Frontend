@@ -3,10 +3,11 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { FaUserTie } from 'react-icons/fa';
-import { LuUser, LuArrowRight, LuCheck, LuGraduationCap } from 'react-icons/lu';
+import { LuUser, LuCheck, LuGraduationCap } from 'react-icons/lu';
 import { createClient } from '@/utils/supabase/client';
 import FinancialAidSection from '@/components/signup/FinancialAidSection';
 import AuthInput from '@/components/auth/shared/AuthInput';
+import { uploadFinancialAidDocument } from '@/lib/financialAidApi';
 
 export default function RoleSelectionPage() {
     const router = useRouter();
@@ -22,7 +23,8 @@ export default function RoleSelectionPage() {
 
     // Financial Aid State
     const [requestsAid, setRequestsAid] = useState(false);
-    const [aidFile, setAidFile] = useState<File | null>(null);
+    const [aidDocumentUrl, setAidDocumentUrl] = useState('');
+    const [aidDescription, setAidDescription] = useState('');
 
     const supabase = createClient();
 
@@ -68,7 +70,12 @@ export default function RoleSelectionPage() {
         }
     };
 
-    const submitRole = async (selectedRole: 'student' | 'instructor', aidRequested = false) => {
+    const submitRole = async (
+        selectedRole: 'student' | 'instructor',
+        aidRequested = false,
+        documentUrl?: string,
+        description?: string,
+    ) => {
         setIsLoading(true);
         try {
             const { data: { user } } = await supabase.auth.getUser();
@@ -96,8 +103,6 @@ export default function RoleSelectionPage() {
 
             if (aidRequested) {
                 updates.financial_aid_requested = true;
-                // TODO: Implement actual file upload when storage is configured.
-                // For now, we simulate by metadata update.
             }
 
             const { error } = await supabase.auth.updateUser({
@@ -105,6 +110,18 @@ export default function RoleSelectionPage() {
             });
 
             if (error) throw error;
+
+            if (selectedRole === 'student' && aidRequested) {
+                const normalizedUrl = String(documentUrl || '').trim();
+                if (!normalizedUrl) {
+                    throw new Error('Financial aid document URL is required.');
+                }
+
+                await uploadFinancialAidDocument({
+                    documentUrl: normalizedUrl,
+                    description: String(description || '').trim() || undefined,
+                });
+            }
 
             // Force session refresh to update the JWT with new metadata
             await supabase.auth.refreshSession();
@@ -270,8 +287,10 @@ export default function RoleSelectionPage() {
                             <FinancialAidSection
                                 requestsAid={requestsAid}
                                 setRequestsAid={setRequestsAid}
-                                file={aidFile}
-                                setFile={setAidFile}
+                                documentUrl={aidDocumentUrl}
+                                setDocumentUrl={setAidDocumentUrl}
+                                description={aidDescription}
+                                setDescription={setAidDescription}
                             />
 
                             <div className="flex gap-3 pt-4">
@@ -284,7 +303,7 @@ export default function RoleSelectionPage() {
                                 </button>
                                 <button
                                     onClick={() => setStep('profile-setup')}
-                                    disabled={isLoading || (requestsAid && !aidFile)}
+                                    disabled={isLoading || (requestsAid && !aidDocumentUrl.trim())}
                                     className="flex-1 rounded-xl bg-slate-900 py-3 font-medium text-white shadow-lg shadow-slate-900/20 transition-all hover:bg-slate-800 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-70 disabled:cursor-not-allowed"
                                 >
                                     Continue
@@ -333,7 +352,7 @@ export default function RoleSelectionPage() {
                             </div>
 
                             <button
-                                onClick={() => submitRole(role!, requestsAid)}
+                                onClick={() => submitRole(role!, requestsAid, aidDocumentUrl, aidDescription)}
                                 disabled={isLoading || (role === 'student' && !fullName.trim()) || (role === 'instructor' && !instructorPosition.trim())}
                                 className="w-full rounded-xl bg-slate-900 py-3.5 text-base font-semibold text-white shadow-lg shadow-slate-900/20 transition-all hover:bg-slate-800 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed"
                             >

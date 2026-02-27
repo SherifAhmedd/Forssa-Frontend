@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import AuthLayout from '@/components/auth/shared/AuthLayout';
@@ -19,12 +19,8 @@ export default function LoginView() {
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
     );
 
-    useEffect(() => {
-        const oauthError = searchParams.get('error');
-        if (oauthError) {
-            setError(decodeURIComponent(oauthError));
-        }
-    }, [searchParams]);
+    const oauthError = searchParams.get('error');
+    const oauthErrorMessage = oauthError ? decodeURIComponent(oauthError) : null;
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -48,6 +44,8 @@ export default function LoginView() {
 
         if (data.user) {
             const role = data.user.user_metadata?.role;
+            const configuredAdminEmail = String(process.env.NEXT_PUBLIC_ADMIN_EMAIL || '').trim().toLowerCase();
+            const signedInEmail = String(data.user.email || '').trim().toLowerCase();
 
             // Sync with backend immediately after login to ensure user is in SQL DB
             try {
@@ -78,8 +76,10 @@ export default function LoginView() {
                 console.error('Initial sync failed:', syncErr);
             }
 
-            // Redirect based on role
-            if (role === 'instructor') {
+            // Redirect admin first, then fallback to role-based routes
+            if (configuredAdminEmail && signedInEmail === configuredAdminEmail) {
+                router.push('/admin/moderation');
+            } else if (role === 'instructor') {
                 router.push('/instructor/dashboard');
             } else if (role === 'student') {
                 router.push('/student/dashboard');
@@ -98,9 +98,9 @@ export default function LoginView() {
             leftTitle="Welcome Back!"
             leftSubtitle="Continue your learning journey where you left off."
         >
-            {error && (
+            {(error || oauthErrorMessage) && (
                 <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-600">
-                    {error}
+                    {error || oauthErrorMessage}
                 </div>
             )}
 
@@ -150,7 +150,7 @@ export default function LoginView() {
             </form>
 
             <p className="mt-8 text-center text-sm font-medium text-slate-500">
-                Don't have an account?{' '}
+                Don&apos;t have an account?{' '}
                 <Link href="/signup" className="font-bold text-primary hover:text-primary-hover transition-colors">
                     Sign up free
                 </Link>

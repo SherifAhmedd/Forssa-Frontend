@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
 // Routes that require authentication
-const PROTECTED_ROUTES = ['/student', '/instructor']
+const PROTECTED_ROUTES = ['/student', '/instructor', '/admin']
 
 // Routes accessible only when NOT logged in
 const AUTH_ROUTES = ['/login', '/signup']
@@ -46,6 +46,7 @@ export async function middleware(request: NextRequest) {
 
     const isProtectedRoute = PROTECTED_ROUTES.some(route => pathname.startsWith(route))
     const isAuthRoute = AUTH_ROUTES.some(route => pathname.startsWith(route))
+    const isAdminRoute = pathname.startsWith('/admin')
 
     // 1. Not logged in → trying to access protected route → redirect to login
     if (!user && isProtectedRoute) {
@@ -57,7 +58,7 @@ export async function middleware(request: NextRequest) {
     // 2. Logged in but no role → redirect to role selection (unless already there)
     if (user && isProtectedRoute) {
         const role = user.user_metadata?.role
-        if (!role && pathname !== '/auth/role-selection') {
+        if (!role && !isAdminRoute && pathname !== '/auth/role-selection') {
             return NextResponse.redirect(new URL('/auth/role-selection', request.url))
         }
 
@@ -106,6 +107,8 @@ export const config = {
         '/student',
         '/instructor/:path*',
         '/instructor',
+        '/admin/:path*',
+        '/admin',
         '/login',
         '/signup',
         '/auth/role-selection',
