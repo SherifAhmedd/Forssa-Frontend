@@ -7,7 +7,7 @@ export function Hero() {
             id="home"
             className="relative flex flex-col items-center justify-center px-4 py-8 text-center sm:px-6 lg:px-8 min-h-screen bg-cover bg-center bg-no-repeat overflow-hidden"
             style={{
-                backgroundImage: 'url(/images/hero-main.png)',
+                backgroundImage: 'url(/Images/hero-main.png)',
                 backgroundAttachment: 'fixed',
             }}
         >
