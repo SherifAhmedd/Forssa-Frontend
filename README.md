@@ -46,6 +46,8 @@
 - 🏆 Earn PDF certificates
 - 🔥 Maintain learning streaks
 - 💼 Receive job/internship offers
+- 👥 Follow/unfollow instructors & other students
+- 🏠 Personalized **Home Feed** showing activity from people you follow
 
 </td>
 <td width="33%" valign="top">
@@ -75,6 +77,24 @@
 </td>
 </tr>
 </table>
+
+---
+
+## 🏠 Home Feed & Follow System
+
+When a student logs in, their **Home Feed** displays a real-time activity stream from people they follow:
+
+| Feed Event | Description |
+|------------|-------------|
+| 📘 New Course | A course published by an instructor they follow |
+| 🏆 Certificate Earned | A student they follow completed a course |
+| 👤 New Follower | Someone just started following them |
+
+**Follow system highlights:**
+- One-click **Follow / Unfollow** button with optimistic UI updates
+- Feed is sorted chronologically — newest activity first
+- Empty state guidance when the user has no follows yet
+- Integrated alongside **Financial Aid** and **Success Story** banners
 
 ---
 
